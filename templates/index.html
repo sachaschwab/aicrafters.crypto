@@ -1,0 +1,2672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Timeline</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
+    <style>
+        :root {
+            --bg-deep: #0a0a0b;
+            --bg-card: #111113;
+            --bg-hover: #1a1a1d;
+            --border: #3a3a46;
+            --text-primary: #f4f4f5;
+            --text-muted: #e4e4e7;
+            --text-dim: #c4c4d0;
+            --accent: #f59e0b;
+            --accent-glow: rgba(245, 158, 11, 0.15);
+            --positive: #22c55e;
+            --negative: #ef4444;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--bg-deep);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .noise {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; opacity: 0.03; z-index: 1000;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 3rem 2rem; }
+
+        header {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 3rem; animation: fadeIn 0.8s ease-out;
+        }
+
+        .header-left { display: flex; align-items: baseline; gap: 1rem; }
+        
+        .header-right {
+            display: flex; align-items: center;
+        }
+        
+        .company-logo {
+            font-family: 'Instrument Serif', serif;
+            font-size: 1.2rem;
+            font-weight: 400;
+            letter-spacing: 0.05em;
+            color: var(--text-primary);
+            text-transform: uppercase;
+        }
+
+        .logo {
+            font-family: 'Instrument Serif', serif; font-size: 2.5rem;
+            font-weight: 400; letter-spacing: -0.02em; color: var(--text-primary);
+        }
+        .logo span { color: var(--accent); }
+
+        .subtitle {
+            font-size: 0.75rem; text-transform: uppercase;
+            letter-spacing: 0.15em; color: var(--text-dim);
+        }
+
+        .settings-link {
+            font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em;
+            color: var(--text-muted); text-decoration: none;
+            padding: 0.5rem 1rem; border: 1px solid var(--border); transition: all 0.2s;
+        }
+        .settings-link:hover { border-color: var(--accent); color: var(--accent); }
+
+        .symbol-tabs {
+            display: flex; gap: 0.25rem;
+            animation: fadeIn 0.8s ease-out 0.05s backwards;
+            flex-direction: column;
+        }
+
+        .symbol-tab {
+            background: transparent; border: 1px solid var(--border);
+            color: var(--text-dim); padding: 0.5rem 0.75rem;
+            font-family: 'JetBrains Mono', monospace; font-size: 0.7rem;
+            text-transform: uppercase; letter-spacing: 0.08em;
+            cursor: pointer; transition: all 0.2s ease; position: relative;
+            width: 100%; text-align: left;
+        }
+        .symbol-tab:hover { border-color: var(--text-muted); color: var(--text-muted); }
+        .symbol-tab.active {
+            border-color: var(--tab-color, var(--accent));
+            color: var(--tab-color, var(--accent));
+            background: var(--tab-glow, var(--accent-glow));
+        }
+
+        .hint-text {
+            font-size: 0.6rem; color: var(--text-dim);
+            text-transform: uppercase; letter-spacing: 0.1em; margin-top: 1rem;
+        }
+
+        /* ===== PAGE LAYOUT ===== */
+        .page-layout {
+            display: flex;
+            align-items: flex-start;
+            gap: 1.5rem;
+        }
+
+        .main-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .sidebar-right {
+            width: 160px;
+            flex-shrink: 0;
+            position: sticky;
+            top: 2rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            padding: 1rem;
+            animation: fadeIn 0.8s ease-out 0.05s backwards;
+        }
+
+        .sidebar-label {
+            font-size: 0.6rem;
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            color: var(--text-dim);
+            margin-bottom: 0.75rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .sidebar-label--section {
+            margin-top: 1.25rem;
+        }
+
+        .stats-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1px; background: var(--border); border: 1px solid var(--border);
+            margin-bottom: 3rem; animation: fadeIn 0.8s ease-out 0.1s backwards;
+        }
+
+        .stat-card {
+            background: var(--bg-card); padding: 1.5rem; transition: background 0.2s ease;
+        }
+        .stat-card:hover { background: var(--bg-hover); }
+
+        .stat-label {
+            font-size: 0.65rem; text-transform: uppercase;
+            letter-spacing: 0.12em; color: var(--text-dim); margin-bottom: 0.5rem;
+        }
+        .stat-value { font-size: 1.5rem; font-weight: 300; color: var(--text-primary); }
+        .stat-value.price { color: var(--accent); }
+        .stat-value.positive { color: var(--positive); }
+        .stat-value.negative { color: var(--negative); }
+        .stat-sub { font-size: 0.7rem; color: var(--text-muted); margin-top: 0.25rem; }
+
+        .chart-container {
+            background: var(--bg-card); border: 1px solid var(--border);
+            padding: 2rem; position: relative;
+            animation: fadeIn 0.8s ease-out 0.2s backwards;
+        }
+
+        .chart-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;
+        }
+
+        .chart-title-area { display: flex; align-items: center; gap: 1.5rem; }
+
+        .chart-title {
+            font-family: 'Instrument Serif', serif; font-size: 1.25rem;
+            font-weight: 400; color: var(--text-muted);
+        }
+
+        .view-toggle { display: none; gap: 0; border: 1px solid var(--border); align-items: stretch; }
+        .view-toggle.visible { display: flex; }
+
+        .view-btn {
+            background: transparent; border: none; border-right: 1px solid var(--border);
+            color: var(--text-dim); padding: 0.4rem 0.75rem;
+            font-family: 'JetBrains Mono', monospace; font-size: 0.6rem;
+            text-transform: uppercase; letter-spacing: 0.08em;
+            cursor: pointer; transition: all 0.2s ease;
+        }
+        .view-btn:last-child { border-right: none; }
+        .view-btn:hover { color: var(--text-muted); background: var(--bg-hover); }
+        .view-btn.active { background: var(--accent-glow); color: var(--accent); }
+
+        .view-btn-dropdown {
+            position: relative;
+            display: flex;
+            align-items: stretch;
+            border-right: 1px solid var(--border);
+        }
+        .view-btn-dropdown:last-child { border-right: none; }
+
+        .dropdown-arrow {
+            font-size: 0.5rem;
+            margin-left: 0.35rem;
+            transition: transform 0.2s ease;
+        }
+        .view-btn.dropdown-open .dropdown-arrow {
+            transform: rotate(180deg);
+        }
+
+        .dropdown-menu {
+            position: absolute;
+            top: calc(100% + 1px);
+            left: -1px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-top: none;
+            min-width: 160px;
+            z-index: 1000;
+            display: none;
+            flex-direction: column;
+        }
+        .dropdown-menu.open {
+            display: flex;
+        }
+
+        .dropdown-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.6rem 0.75rem;
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border-bottom: 1px solid var(--border);
+        }
+        .dropdown-item:last-child {
+            border-bottom: none;
+        }
+        .dropdown-item:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+
+        .dropdown-item input[type="checkbox"] {
+            width: 14px;
+            height: 14px;
+            cursor: pointer;
+            accent-color: var(--accent);
+        }
+
+        .dropdown-item span {
+            text-transform: none;
+            letter-spacing: 0.05em;
+        }
+
+        .time-filters { display: flex; gap: 0.25rem; }
+
+        .time-btn {
+            background: transparent; border: 1px solid var(--border);
+            color: var(--text-dim); padding: 0.4rem 0.75rem;
+            font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;
+            text-transform: uppercase; letter-spacing: 0.08em;
+            cursor: pointer; transition: all 0.2s ease;
+        }
+        .time-btn:hover { border-color: var(--text-muted); color: var(--text-muted); }
+        .time-btn.active { background: var(--accent-glow); border-color: var(--accent); color: var(--accent); }
+
+        .chart-wrap { height: 560px; position: relative; }
+
+        .loading {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: var(--text-dim); font-size: 0.75rem;
+            text-transform: uppercase; letter-spacing: 0.15em;
+        }
+        .loading::after { content: ''; animation: dots 1.5s infinite; }
+
+        .chart-legend { display: flex; gap: 1.5rem; margin-top: 1rem; flex-wrap: wrap; }
+
+        .legend-item {
+            display: flex; align-items: center; gap: 0.5rem;
+            font-size: 0.7rem; color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: 0.08em;
+        }
+        .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+        .correlation-matrix {
+            display: none; flex-direction: column; align-items: center;
+            justify-content: center; height: 100%; padding: 2rem;
+        }
+        .correlation-matrix.visible { display: flex; }
+
+        .matrix-table { border-collapse: collapse; }
+        .matrix-table th, .matrix-table td {
+            padding: 0.75rem 1rem; text-align: center;
+            font-size: 0.75rem; min-width: 80px;
+        }
+        .matrix-table th {
+            color: var(--text-muted); font-weight: 400;
+            text-transform: uppercase; letter-spacing: 0.08em;
+        }
+        .matrix-table td {
+            border: 1px solid var(--border); font-weight: 500; transition: transform 0.2s;
+        }
+        .matrix-table td:hover { transform: scale(1.05); }
+        .matrix-table td.diagonal { background: var(--bg-hover); color: var(--text-dim); }
+
+        .correlation-scale {
+            display: flex; align-items: center; gap: 0.5rem;
+            margin-top: 1.5rem; font-size: 0.65rem; color: var(--text-dim);
+        }
+        .scale-bar {
+            width: 200px; height: 8px; border-radius: 4px;
+            background: linear-gradient(to right, #ef4444, #71717a, #22c55e);
+        }
+
+
+        .no-data { text-align: center; padding: 4rem 2rem; color: var(--text-dim); }
+        .no-data-title {
+            font-family: 'Instrument Serif', serif; font-size: 1.5rem;
+            color: var(--text-muted); margin-bottom: 0.5rem;
+        }
+        .no-data a { color: var(--accent); text-decoration: none; }
+        .no-data a:hover { text-decoration: underline; }
+
+
+        .view-note {
+            font-size: 0.6rem; color: var(--text-dim); margin-left: 0.5rem;
+        }
+
+        /* Toast notification */
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: linear-gradient(135deg, var(--bg-card) 0%, #1a1a1d 100%);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--accent);
+            padding: 1rem 1.5rem;
+            border-radius: 4px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            z-index: 10000;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            max-width: 420px;
+        }
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .toast-content {
+            display: flex;
+            align-items: flex-start;
+            gap: 1rem;
+        }
+        .toast-icon {
+            font-size: 1.25rem;
+            line-height: 1;
+            animation: toastPulse 2s ease-in-out infinite;
+        }
+        .toast-text {
+            flex: 1;
+        }
+        .toast-title {
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: var(--text-primary);
+            margin-bottom: 0.35rem;
+        }
+        .toast-message {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .toast-message strong {
+            color: var(--accent);
+            font-weight: 500;
+        }
+        .toast-progress {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 2px;
+            background: var(--accent);
+            border-radius: 0 0 0 4px;
+            animation: toastProgress 3.5s linear forwards;
+        }
+        @keyframes toastPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        @keyframes toastProgress {
+            from { width: 100%; }
+            to { width: 0%; }
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes dots { 0%, 20% { content: ''; } 40% { content: '.'; } 60% { content: '..'; } 80%, 100% { content: '...'; } }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+        @media (max-width: 768px) {
+            .container { padding: 1.5rem 1rem; }
+            header { flex-direction: column; gap: 1rem; align-items: flex-start; }
+            .logo { font-size: 1.75rem; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .chart-wrap { height: 420px; }
+            .chart-header { flex-direction: column; align-items: flex-start; }
+            .chart-title-area { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+            .page-layout { flex-direction: column-reverse; }
+            .sidebar-right { width: 100%; position: static; }
+            .symbol-tabs { flex-direction: row; flex-wrap: wrap; }
+            .symbol-tab { width: auto; }
+            .hint-text { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="noise"></div>
+    
+    <!-- Toast notification -->
+    <div class="toast" id="toast">
+        <div class="toast-content">
+            <span class="toast-icon">📊</span>
+            <div class="toast-text">
+                <div class="toast-title" id="toast-title">Price comparison limit</div>
+                <div class="toast-message" id="toast-message">
+                    Price view supports up to 2 coins. Switching to <strong>% Diff</strong> to compare all selected coins.
+                </div>
+            </div>
+        </div>
+        <div class="toast-progress"></div>
+    </div>
+    
+    <div class="container">
+        <header>
+            <div class="header-left">
+                <h1 class="logo" id="logo">Crypto<span>.</span></h1>
+                <span class="subtitle">hourly price timeline</span>
+            </div>
+            <div class="header-right">
+                <span class="company-logo">AI Crafters</span>
+            </div>
+        </header>
+
+        <div class="page-layout">
+        <div class="main-content">
+
+        <div class="stats-grid" id="stats" style="display: none;">
+            <div class="stat-card">
+                <div class="stat-label" id="price-label">Current Price</div>
+                <div class="stat-value price" id="current-price">—</div>
+                <div class="stat-sub" id="price-time">loading...</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Period Change</div>
+                <div class="stat-value" id="change-pct">—</div>
+                <div class="stat-sub" id="change-range">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Period High</div>
+                <div class="stat-value" id="ath">—</div>
+                <div class="stat-sub">highest recorded</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Period Low</div>
+                <div class="stat-value" id="atl">—</div>
+                <div class="stat-sub">lowest recorded</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Data Points</div>
+                <div class="stat-value" id="records">—</div>
+                <div class="stat-sub">hourly candles</div>
+            </div>
+        </div>
+
+
+        <div class="chart-container">
+            <div class="chart-header">
+                <div class="chart-title-area">
+                    <h2 class="chart-title" id="chart-title">Price History</h2>
+                    <div class="view-toggle" id="view-toggle">
+                        <button class="view-btn active" data-view="price" onclick="setView('price')">Price</button>
+                        <div class="view-btn-dropdown">
+                            <button class="view-btn" data-view="average" onclick="toggleDropdownView('average')">
+                                Average <span class="dropdown-arrow">▼</span>
+                            </button>
+                            <div class="dropdown-menu" id="average-dropdown">
+                                <label class="dropdown-item">
+                                    <input type="checkbox" id="avg-7day" onchange="updateAverageChart()">
+                                    <span>7 day MA</span>
+                                </label>
+                                <label class="dropdown-item">
+                                    <input type="checkbox" id="avg-14day" onchange="updateAverageChart()">
+                                    <span>14 day MA</span>
+                                </label>
+                                <label class="dropdown-item">
+                                    <input type="checkbox" id="avg-30day" onchange="updateAverageChart()">
+                                    <span>30 day MA</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="view-btn-dropdown">
+                            <button class="view-btn" data-view="volatility" onclick="toggleDropdownView('volatility')">
+                                Volatility <span class="dropdown-arrow">▼</span>
+                            </button>
+                            <div class="dropdown-menu" id="volatility-dropdown">
+                                <label class="dropdown-item">
+                                    <input type="checkbox" id="vol-24h" onchange="updateVolatilityChart()">
+                                    <span>24h rolling</span>
+                                </label>
+                                <label class="dropdown-item">
+                                    <input type="checkbox" id="vol-1day-avg" onchange="updateVolatilityChart()">
+                                    <span>1 day average</span>
+                                </label>
+                                <label class="dropdown-item">
+                                    <input type="checkbox" id="vol-7day-avg" onchange="updateVolatilityChart()">
+                                    <span>7 day average</span>
+                                </label>
+                                <label class="dropdown-item">
+                                    <input type="checkbox" id="vol-14day-avg" onchange="updateVolatilityChart()">
+                                    <span>14 day average</span>
+                                </label>
+                                <label class="dropdown-item">
+                                    <input type="checkbox" id="vol-30day-avg" onchange="updateVolatilityChart()">
+                                    <span>30 day average</span>
+                                </label>
+                            </div>
+                        </div>
+                        <button class="view-btn" data-view="bollinger" onclick="setView('bollinger')">Bollinger Band</button>
+                        <button class="view-btn" data-view="vwap" onclick="setView('vwap')">VWAP</button>
+                        <button class="view-btn" data-view="pctdiff" onclick="setView('pctdiff')">% Diff</button>
+                        <button class="view-btn" data-view="logret" onclick="setView('logret')" style="display: none;">Log Ret</button>
+                        <button class="view-btn" data-view="correlation" onclick="setView('correlation')">Correlation</button>
+                    </div>
+                    <span class="view-note" id="view-note"></span>
+                </div>
+                <div class="time-filters">
+                    <button class="time-btn" data-days="1">24H</button>
+                    <button class="time-btn" data-days="7">7D</button>
+                    <button class="time-btn" data-days="30">30D</button>
+                    <button class="time-btn active" data-days="0">ALL</button>
+                </div>
+            </div>
+            <div class="chart-wrap">
+                <div class="loading" id="loading">Loading data</div>
+                <canvas id="priceChart"></canvas>
+                <div class="correlation-matrix" id="correlation-matrix"></div>
+            </div>
+            <div class="chart-legend" id="chart-legend"></div>
+        </div>
+
+
+        </div><!-- /.main-content -->
+
+        <aside class="sidebar-right">
+            <div class="sidebar-label">Crypto Currencies</div>
+            <div class="symbol-tabs" id="symbol-tabs">
+                <span class="hint-text">click multiple to compare</span>
+            </div>
+            <div class="sidebar-label sidebar-label--section">Indexes</div>
+            <div class="symbol-tabs" id="index-tabs"></div>
+        </aside>
+
+        </div><!-- /.page-layout -->
+    </div>
+
+    <script>
+        let pricesCache = {};
+        let chart = null;
+        let selectedSymbols = [];
+        let symbols = [];
+        let currentDays = 0;
+        let currentView = 'price'; // 'price', 'pctdiff', 'logret', or 'correlation'
+
+        // Index comparison state
+        let indexes = [];
+        let selectedIndexes = [];   // up to 2 selected index symbols
+        let indexPricesCache = {};
+        const INDEX_COLOR_PALETTE = [
+            { line: '#818cf8', glow: 'rgba(129, 140, 248, 0.15)' },  // indigo
+            { line: '#2dd4bf', glow: 'rgba(45, 212, 191, 0.15)' },   // teal
+        ];
+
+        const colorPalette = [
+            { line: '#f59e0b', glow: 'rgba(245, 158, 11, 0.15)' },
+            { line: '#3b82f6', glow: 'rgba(59, 130, 246, 0.15)' },
+            { line: '#10b981', glow: 'rgba(16, 185, 129, 0.15)' },
+            { line: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.15)' },
+            { line: '#ec4899', glow: 'rgba(236, 72, 153, 0.15)' },
+            { line: '#06b6d4', glow: 'rgba(6, 182, 212, 0.15)' },
+            { line: '#f97316', glow: 'rgba(249, 115, 22, 0.15)' },
+            { line: '#84cc16', glow: 'rgba(132, 204, 22, 0.15)' },
+        ];
+
+        const symbolNames = {
+            'BTCUSD': 'Bitcoin', 'ETHUSD': 'Ethereum', 'SOLUSD': 'Solana',
+            'XRPUSD': 'Ripple', 'ADAUSD': 'Cardano', 'DOGEUSD': 'Dogecoin',
+        };
+
+        // ===== CALCULATIONS =====
+        
+        const calculateReturns = (prices) => {
+            const returns = [];
+            for (let i = 1; i < prices.length; i++) {
+                const ret = ((prices[i].close - prices[i-1].close) / prices[i-1].close) * 100;
+                returns.push({ date: prices[i].date, return: ret });
+            }
+            return returns;
+        };
+
+        // Calculate rolling daily volatility (24-hour window)
+        const calculateRollingVolatility = (prices, windowHours = 24) => {
+            const returns = [];
+            for (let i = 1; i < prices.length; i++) {
+                const ret = (prices[i].close - prices[i-1].close) / prices[i-1].close;
+                returns.push({ date: prices[i].date, return: ret });
+            }
+            
+            const volatility = [];
+            for (let i = windowHours - 1; i < returns.length; i++) {
+                const window = returns.slice(i - windowHours + 1, i + 1);
+                const mean = window.reduce((sum, r) => sum + r.return, 0) / window.length;
+                const variance = window.reduce((sum, r) => sum + Math.pow(r.return - mean, 2), 0) / window.length;
+                const vol = Math.sqrt(variance) * 100; // Convert to percentage
+                volatility.push({ date: returns[i].date, volatility: vol });
+            }
+            return volatility;
+        };
+
+        // Calculate moving average of volatility
+        const calculateMovingAverage = (volatilityData, windowDays) => {
+            const windowSize = windowDays * 24; // Convert days to hours
+            const result = [];
+            
+            for (let i = windowSize - 1; i < volatilityData.length; i++) {
+                const window = volatilityData.slice(i - windowSize + 1, i + 1);
+                const avg = window.reduce((sum, v) => sum + v.volatility, 0) / window.length;
+                result.push({ date: volatilityData[i].date, volatility: avg });
+            }
+            return result;
+        };
+
+        // Calculate Bollinger Bands (20-period SMA, 2 standard deviations)
+        const calculateBollingerBands = (prices, period = 20, stdDev = 2) => {
+            const result = [];
+            
+            for (let i = period - 1; i < prices.length; i++) {
+                const window = prices.slice(i - period + 1, i + 1);
+                const sma = window.reduce((sum, p) => sum + p.close, 0) / period;
+                
+                // Calculate standard deviation
+                const variance = window.reduce((sum, p) => sum + Math.pow(p.close - sma, 2), 0) / period;
+                const sd = Math.sqrt(variance);
+                
+                result.push({
+                    date: prices[i].date,
+                    price: prices[i].close,
+                    middle: sma,
+                    upper: sma + (stdDev * sd),
+                    lower: sma - (stdDev * sd)
+                });
+            }
+            return result;
+        };
+
+        // Calculate VWAP (Volume Weighted Average Price) with standard deviation bands
+        const calculateVWAP = (prices, stdDev = 2) => {
+            const result = [];
+            let cumulativeTPV = 0; // Typical Price * Volume
+            let cumulativeVolume = 0;
+            const deviations = [];
+            
+            for (let i = 0; i < prices.length; i++) {
+                const typicalPrice = (prices[i].high + prices[i].low + prices[i].close) / 3;
+                const volume = prices[i].volume || 1; // Use 1 if volume is 0 or missing
+                
+                cumulativeTPV += typicalPrice * volume;
+                cumulativeVolume += volume;
+                
+                const vwap = cumulativeTPV / cumulativeVolume;
+                
+                // Calculate deviation from VWAP for standard deviation bands
+                const deviation = typicalPrice - vwap;
+                deviations.push({ deviation, volume });
+                
+                // Calculate weighted variance for bands
+                let weightedVarianceSum = 0;
+                let volumeSum = 0;
+                for (let j = 0; j <= i; j++) {
+                    weightedVarianceSum += Math.pow(deviations[j].deviation, 2) * deviations[j].volume;
+                    volumeSum += deviations[j].volume;
+                }
+                const variance = weightedVarianceSum / volumeSum;
+                const sd = Math.sqrt(variance);
+                
+                result.push({
+                    date: prices[i].date,
+                    price: prices[i].close,
+                    vwap: vwap,
+                    upper: vwap + (stdDev * sd),
+                    lower: vwap - (stdDev * sd)
+                });
+            }
+            return result;
+        };
+
+        // Calculate Simple Moving Average for prices
+        const calculatePriceMovingAverage = (prices, windowDays) => {
+            const windowSize = windowDays * 24; // Convert days to hours
+            const result = [];
+            
+            for (let i = windowSize - 1; i < prices.length; i++) {
+                const window = prices.slice(i - windowSize + 1, i + 1);
+                const avg = window.reduce((sum, p) => sum + p.close, 0) / window.length;
+                result.push({ date: prices[i].date, average: avg });
+            }
+            return result;
+        };
+
+        // Calculate log returns: ln(P_t / P_{t-1})
+        const calculateLogReturns = (prices) => {
+            const returns = [];
+            for (let i = 1; i < prices.length; i++) {
+                const logRet = Math.log(prices[i].close / prices[i-1].close);
+                returns.push({ date: prices[i].date, return: logRet });
+            }
+            return returns;
+        };
+
+        const pearsonCorrelation = (x, y) => {
+            const n = Math.min(x.length, y.length);
+            if (n < 2) return 0;
+            let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0, sumY2 = 0;
+            for (let i = 0; i < n; i++) {
+                sumX += x[i]; sumY += y[i]; sumXY += x[i] * y[i];
+                sumX2 += x[i] * x[i]; sumY2 += y[i] * y[i];
+            }
+            const numerator = n * sumXY - sumX * sumY;
+            const denominator = Math.sqrt((n * sumX2 - sumX * sumX) * (n * sumY2 - sumY * sumY));
+            return denominator === 0 ? 0 : numerator / denominator;
+        };
+
+        const alignReturns = (returns1, returns2) => {
+            const dateMap = new Map();
+            returns1.forEach(r => dateMap.set(r.date, { r1: r.return }));
+            returns2.forEach(r => {
+                if (dateMap.has(r.date)) dateMap.get(r.date).r2 = r.return;
+            });
+            const aligned1 = [], aligned2 = [];
+            dateMap.forEach(val => {
+                if (val.r1 !== undefined && val.r2 !== undefined) {
+                    aligned1.push(val.r1); aligned2.push(val.r2);
+                }
+            });
+            return [aligned1, aligned2];
+        };
+
+        const calculateRollingCorrelation = (prices1, prices2, windowSize = 24) => {
+            const returns1 = calculateReturns(prices1);
+            const returns2 = calculateReturns(prices2);
+            const dateMap = new Map();
+            returns1.forEach(r => dateMap.set(r.date, { date: r.date, r1: r.return }));
+            returns2.forEach(r => { if (dateMap.has(r.date)) dateMap.get(r.date).r2 = r.return; });
+            const aligned = Array.from(dateMap.values())
+                .filter(d => d.r1 !== undefined && d.r2 !== undefined)
+                .sort((a, b) => new Date(a.date) - new Date(b.date));
+            const rollingCorr = [];
+            for (let i = windowSize - 1; i < aligned.length; i++) {
+                const windowData = aligned.slice(i - windowSize + 1, i + 1);
+                const corr = pearsonCorrelation(windowData.map(d => d.r1), windowData.map(d => d.r2));
+                rollingCorr.push({ date: aligned[i].date, correlation: corr });
+            }
+            return rollingCorr;
+        };
+
+        const calculateCorrelation = (symbol1, symbol2) => {
+            const prices1 = filterPrices(pricesCache[symbol1] || [], currentDays);
+            const prices2 = filterPrices(pricesCache[symbol2] || [], currentDays);
+            const returns1 = calculateReturns(prices1);
+            const returns2 = calculateReturns(prices2);
+            const [aligned1, aligned2] = alignReturns(returns1, returns2);
+            return pearsonCorrelation(aligned1, aligned2);
+        };
+
+        const getCorrelationColor = (corr) => {
+            if (corr >= 0.7) return '#22c55e';
+            if (corr >= 0.3) return '#84cc16';
+            if (corr >= -0.3) return '#71717a';
+            if (corr >= -0.7) return '#f97316';
+            return '#ef4444';
+        };
+
+        // ===== UTILITY FUNCTIONS =====
+
+        const formatPrice = (price) => {
+            if (!price) return '—';
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency', currency: 'USD',
+                minimumFractionDigits: price < 1 ? 4 : 0,
+                maximumFractionDigits: price < 1 ? 4 : 0
+            }).format(price);
+        };
+
+        const formatDate = (dateStr) => {
+            if (!dateStr) return '—';
+            return new Date(dateStr).toLocaleDateString('en-US', {
+                month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+        };
+
+        const getSymbolName = (symbol) => {
+            const sym = symbols.find(s => s.symbol === symbol);
+            return sym?.name || symbolNames[symbol] || symbol.replace('USD', '');
+        };
+
+        const getSymbolShort = (symbol) => symbol.replace('USD', '');
+
+        const filterPrices = (prices, days) => {
+            if (days === 0) return prices;
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - days);
+            return prices.filter(p => new Date(p.date) >= cutoff);
+        };
+
+        // ===== VIEW MANAGEMENT =====
+
+        const setView = (view) => {
+            currentView = view;
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.view === view);
+            });
+            
+            // Close all dropdowns when switching views
+            closeAllDropdowns();
+            
+            updateChartView();
+        };
+
+        const toggleDropdownView = (view) => {
+            const dropdown = document.getElementById(`${view}-dropdown`);
+            const button = document.querySelector(`[data-view="${view}"]`);
+            
+            // Just toggle the dropdown - don't change the view
+            const isOpen = dropdown.classList.contains('open');
+            closeAllDropdowns();
+            if (!isOpen) {
+                dropdown.classList.add('open');
+                button.classList.add('dropdown-open');
+            }
+        };
+
+        const closeAllDropdowns = () => {
+            document.querySelectorAll('.dropdown-menu').forEach(menu => {
+                menu.classList.remove('open');
+            });
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.classList.remove('dropdown-open');
+            });
+        };
+
+        const updateChartView = () => {
+            const chartCanvas = document.getElementById('priceChart');
+            const correlationMatrix = document.getElementById('correlation-matrix');
+            const chartTitle = document.getElementById('chart-title');
+            const legendEl = document.getElementById('chart-legend');
+            const viewNote = document.getElementById('view-note');
+
+            chartCanvas.style.display = 'block';
+            correlationMatrix.classList.remove('visible');
+            viewNote.textContent = '';
+
+            // Index-only mode (no crypto selected)
+            if (selectedIndexes.length > 0 && selectedSymbols.length === 0) {
+                const idxNames = selectedIndexes.map(getIndexName).join(' & ');
+                chartTitle.textContent = `${idxNames} — Price History`;
+                createIndexOnlyChart();
+                return;
+            }
+
+            // Dual-axis mode (crypto + index)
+            if (selectedIndexes.length > 0 && selectedSymbols.length >= 1) {
+                const idxNames = selectedIndexes.map(getIndexName).join(' & ');
+                chartTitle.textContent = `${getSymbolName(selectedSymbols[0])} vs ${idxNames}`;
+                createDualAxisChart();
+                return;
+            }
+
+            if (currentView === 'price') {
+                // Price view
+                chartTitle.textContent = 'Price History (USD)';
+                createPriceChart();
+            } else if (currentView === 'pctdiff') {
+                // Percent difference view - all symbols on same scale
+                chartTitle.textContent = 'Hourly % Change';
+                createPctDiffChart();
+            } else if (currentView === 'logret') {
+                // Log returns view - all symbols on same scale
+                chartTitle.textContent = 'Log Returns';
+                createLogRetChart();
+            } else if (currentView === 'correlation') {
+                if (chart) { chart.destroy(); chart = null; }
+                legendEl.innerHTML = '';
+                
+                if (selectedSymbols.length === 2) {
+                    chartTitle.textContent = 'Rolling Correlation (24h window)';
+                    createCorrelationChart();
+                } else {
+                    chartTitle.textContent = 'Correlation Matrix';
+                    chartCanvas.style.display = 'none';
+                    correlationMatrix.classList.add('visible');
+                    createCorrelationMatrix();
+                }
+            } else if (currentView === 'volatility') {
+                chartTitle.textContent = 'Price Volatility';
+                createVolatilityChart(false); // Don't animate when clicking the button
+            } else if (currentView === 'bollinger') {
+                chartTitle.textContent = 'Price with Bollinger Bands (USD)';
+                createBollingerChart();
+            } else if (currentView === 'vwap') {
+                chartTitle.textContent = 'Price with VWAP Bands (USD)';
+                createVWAPChart();
+            } else if (currentView === 'average') {
+                // Check if any moving averages are selected
+                const hasAnyMA = document.getElementById('avg-7day')?.checked || 
+                                 document.getElementById('avg-14day')?.checked || 
+                                 document.getElementById('avg-30day')?.checked;
+                
+                if (hasAnyMA) {
+                    chartTitle.textContent = 'Price with Moving Averages (USD)';
+                    createAverageChart(false); // Don't animate when called from updateChartView
+                } else {
+                    // No MAs selected - shouldn't be in this view, switch to price
+                    chartTitle.textContent = 'Price History (USD)';
+                    createPriceChart();
+                }
+            }
+        };
+
+        // ===== DATA LOADING =====
+
+        const loadSymbols = async () => {
+            try {
+                const res = await fetch('/api/symbols');
+                symbols = await res.json();
+                // Default to BTC if available, otherwise first symbol with data
+                const btcSymbol = symbols.find(s => s.symbol === 'BTCUSD');
+                const symbolWithData = symbols.find(s => s.record_count > 0);
+                if (btcSymbol) selectedSymbols = [btcSymbol.symbol];
+                else if (symbolWithData) selectedSymbols = [symbolWithData.symbol];
+                else if (symbols.length > 0) selectedSymbols = [symbols[0].symbol];
+                renderSymbolTabs();
+                if (selectedSymbols.length > 0) {
+                    await loadAllSelectedPrices();
+                    updateDisplay();
+                } else showNoData();
+            } catch (err) { console.error('Failed to load symbols:', err); }
+        };
+
+        const loadAllSelectedPrices = async () => {
+            await Promise.all(selectedSymbols.map(async (symbol) => {
+                if (!pricesCache[symbol]) {
+                    try {
+                        const res = await fetch(`/api/prices/${symbol}`);
+                        pricesCache[symbol] = await res.json();
+                    } catch (err) {
+                        console.error(`Failed to load prices for ${symbol}:`, err);
+                        pricesCache[symbol] = [];
+                    }
+                }
+            }));
+        };
+
+        // ===== UI RENDERING =====
+
+        const renderSymbolTabs = () => {
+            const container = document.getElementById('symbol-tabs');
+            if (symbols.length === 0) {
+                container.innerHTML = '<span class="hint-text">No symbols tracked</span>';
+                return;
+            }
+            const SYMBOL_ORDER = ['BTCUSD', 'ETHUSD'];
+            const sorted = [...symbols].sort((a, b) => {
+                const ai = SYMBOL_ORDER.indexOf(a.symbol);
+                const bi = SYMBOL_ORDER.indexOf(b.symbol);
+                if (ai !== -1 && bi !== -1) return ai - bi;
+                if (ai !== -1) return -1;
+                if (bi !== -1) return 1;
+                return a.symbol.localeCompare(b.symbol);
+            });
+            const tabs = sorted.map(sym => {
+                const isActive = selectedSymbols.includes(sym.symbol);
+                const colorIndex = isActive ? selectedSymbols.indexOf(sym.symbol) : 0;
+                const color = colorPalette[colorIndex % colorPalette.length];
+                return `
+                    <button class="symbol-tab ${isActive ? 'active' : ''}" 
+                            data-symbol="${sym.symbol}"
+                            style="${isActive ? `--tab-color: ${color.line}; --tab-glow: ${color.glow}` : ''}"
+                            onclick="toggleSymbol('${sym.symbol}')">
+                        ${sym.symbol.replace('USD', '')}
+                    </button>
+                `;
+            }).join('');
+            container.innerHTML = tabs + '<span class="hint-text">click multiple to compare</span>';
+        };
+
+        const renderIndexButtons = () => {
+            const container = document.getElementById('index-tabs');
+            if (!container) return;
+            if (indexes.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+            const tabs = indexes.map(idx => {
+                const pos = selectedIndexes.indexOf(idx.symbol);
+                const isActive = pos !== -1;
+                const color = INDEX_COLOR_PALETTE[pos !== -1 ? pos : 0];
+                return `
+                    <button class="symbol-tab ${isActive ? 'active' : ''}"
+                            data-symbol="${idx.symbol}"
+                            style="${isActive ? `--tab-color: ${color.line}; --tab-glow: ${color.glow}` : ''}"
+                            onclick="toggleIndex('${idx.symbol.replace(/'/g, "\\'")}')">
+                        ${idx.name || idx.symbol}
+                    </button>
+                `;
+            }).join('');
+            container.innerHTML = tabs;
+        };
+
+        const getIndexName = (symbol) => {
+            const idx = indexes.find(i => i.symbol === symbol);
+            return idx?.name || symbol;
+        };
+
+        const toggleIndex = async (symbol) => {
+            const pos = selectedIndexes.indexOf(symbol);
+
+            if (pos !== -1) {
+                // Deselect
+                selectedIndexes.splice(pos, 1);
+            } else {
+                // Select — enforce max 2 total (cryptos + indexes)
+                const total = selectedSymbols.length + selectedIndexes.length;
+                if (total < 2) {
+                    selectedIndexes.push(symbol);
+                } else {
+                    // Drop oldest crypto if any; otherwise drop newest index
+                    if (selectedSymbols.length > 0) {
+                        selectedSymbols.shift();
+                        renderSymbolTabs();
+                    } else {
+                        selectedIndexes.splice(selectedIndexes.length - 1, 1);
+                    }
+                    selectedIndexes.push(symbol);
+                }
+                // Lazy-load prices if not cached
+                if (!indexPricesCache[symbol]) {
+                    document.getElementById('loading').style.display = 'block';
+                    try {
+                        const res = await fetch(`/api/indexes/${encodeURIComponent(symbol)}/prices`);
+                        indexPricesCache[symbol] = await res.json();
+                    } catch (err) {
+                        console.error('Failed to load index prices:', err);
+                        indexPricesCache[symbol] = [];
+                    }
+                }
+            }
+
+            renderIndexButtons();
+            if (selectedSymbols.length > 0 || selectedIndexes.length > 0) {
+                updateDisplay();
+            }
+        };
+
+        const loadIndexes = async () => {
+            try {
+                const res = await fetch('/api/indexes');
+                indexes = await res.json();
+                renderIndexButtons();
+            } catch (err) {
+                console.error('Failed to load indexes:', err);
+            }
+        };
+
+        // ===== TOAST NOTIFICATION =====
+
+        let toastTimeout = null;
+
+        const showToast = (title, message) => {
+            const toast = document.getElementById('toast');
+            const toastTitle = document.getElementById('toast-title');
+            const toastMessage = document.getElementById('toast-message');
+            
+            // Clear any existing timeout
+            if (toastTimeout) {
+                clearTimeout(toastTimeout);
+                toast.classList.remove('show');
+            }
+            
+            // Update content
+            toastTitle.textContent = title;
+            toastMessage.innerHTML = message;
+            
+            // Reset progress animation
+            const progress = toast.querySelector('.toast-progress');
+            progress.style.animation = 'none';
+            progress.offsetHeight; // Trigger reflow
+            progress.style.animation = 'toastProgress 3.5s linear forwards';
+            
+            // Show toast
+            setTimeout(() => toast.classList.add('show'), 10);
+            
+            // Auto hide after 3.5 seconds
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3500);
+        };
+
+        const toggleSymbol = async (symbol) => {
+            const pos = selectedSymbols.indexOf(symbol);
+
+            if (pos !== -1) {
+                // Deselect
+                if (pos === 0 && selectedSymbols.length === 2) {
+                    // Promote second to first
+                    selectedSymbols = [selectedSymbols[1]];
+                } else if (selectedSymbols.length === 1 && selectedIndexes.length === 0) {
+                    // Last crypto with no index — keep at least one selection
+                    return;
+                } else {
+                    selectedSymbols.splice(pos, 1);
+                }
+            } else {
+                // Select — enforce max 2 total (cryptos + indexes)
+                const total = selectedSymbols.length + selectedIndexes.length;
+                if (total < 2) {
+                    selectedSymbols.push(symbol);
+                } else {
+                    // Drop newest index if any; otherwise drop oldest crypto
+                    if (selectedIndexes.length > 0) {
+                        selectedIndexes.splice(selectedIndexes.length - 1, 1);
+                    } else {
+                        selectedSymbols.shift();
+                    }
+                    selectedSymbols.push(symbol);
+                }
+            }
+
+            renderSymbolTabs();
+            renderIndexButtons();
+            document.getElementById('loading').style.display = 'block';
+            await loadAllSelectedPrices();
+            updateDisplay();
+        };
+
+        const updateDisplay = () => {
+            const viewToggle = document.getElementById('view-toggle');
+
+            // Index-only mode: no crypto selected but indexes are active
+            if (selectedSymbols.length === 0 && selectedIndexes.length > 0) {
+                viewToggle.classList.remove('visible');
+                document.getElementById('stats').style.display = 'none';
+                const idxNames = selectedIndexes.map(getIndexName).join(' & ');
+                document.getElementById('logo').innerHTML = `${idxNames}<span>.</span>`;
+                document.title = idxNames;
+                updateChartView();
+                return;
+            }
+
+            if (selectedSymbols.length === 0) { showNoData(); return; }
+
+            // Crypto + index comparison mode: always dual-axis price view
+            if (selectedIndexes.length > 0) {
+                viewToggle.classList.remove('visible');
+                const cryptoName = getSymbolName(selectedSymbols[0]);
+                const idxNames = selectedIndexes.map(getIndexName).join(' & ');
+                document.getElementById('logo').innerHTML = `${cryptoName} <span>vs</span> ${idxNames}`;
+                document.title = `${cryptoName} vs ${idxNames}`;
+                document.getElementById('price-label').textContent = `${cryptoName} Price`;
+                updateStats(selectedSymbols[0]);
+                updateChartView();
+                return;
+            }
+
+            const isSingleSymbol = selectedSymbols.length === 1;
+            
+            // Show view toggle for both single and multiple symbols
+            viewToggle.classList.add('visible');
+            
+            // Show/hide appropriate buttons based on number of symbols
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                const view = btn.dataset.view;
+                if (isSingleSymbol) {
+                    // Single symbol: show price, average, volatility, bollinger, vwap; hide comparison views
+                    btn.style.display = (view === 'price' || view === 'average' || view === 'volatility' || view === 'bollinger' || view === 'vwap') ? 'block' : 'none';
+                } else {
+                    // Multiple symbols: show comparison views, hide average, volatility, bollinger, and vwap
+                    btn.style.display = (view === 'average' || view === 'volatility' || view === 'bollinger' || view === 'vwap') ? 'none' : '';
+                }
+            });
+            
+            // Handle dropdown containers separately
+            document.querySelectorAll('.view-btn-dropdown').forEach(container => {
+                const btn = container.querySelector('.view-btn');
+                if (btn) {
+                    const view = btn.dataset.view;
+                    container.style.display = isSingleSymbol && (view === 'average' || view === 'volatility') ? 'flex' : 'none';
+                }
+            });
+            
+            // Set appropriate default view
+            if (isSingleSymbol) {
+                // For single symbol, ensure we're on a valid view
+                const validViews = ['price', 'average', 'volatility', 'bollinger', 'vwap'];
+                if (!validViews.includes(currentView)) {
+                    currentView = 'price';
+                }
+                // Clear any selected checkboxes if switching away from dropdown views
+                if (currentView === 'price') {
+                    document.querySelectorAll('#average-dropdown input, #volatility-dropdown input').forEach(cb => cb.checked = false);
+                }
+                document.querySelectorAll('.view-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.view === currentView);
+                });
+            } else {
+                // For multiple symbols, switch to price if on a single-symbol view
+                if (currentView === 'average' || currentView === 'volatility' || currentView === 'bollinger' || currentView === 'vwap') {
+                    currentView = 'price';
+                    // Clear any selected checkboxes
+                    document.querySelectorAll('#average-dropdown input, #volatility-dropdown input').forEach(cb => cb.checked = false);
+                }
+                document.querySelectorAll('.view-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.view === currentView);
+                });
+            }
+
+            if (selectedSymbols.length === 1) {
+                const name = getSymbolName(selectedSymbols[0]);
+                document.getElementById('logo').innerHTML = `${name}<span>.</span>`;
+                document.title = `${name} Timeline`;
+                document.getElementById('price-label').textContent = 'Current Price';
+            } else {
+                document.getElementById('logo').innerHTML = `Compare<span>.</span>`;
+                document.title = `Crypto Compare`;
+                document.getElementById('price-label').textContent = `${getSymbolName(selectedSymbols[0])} Price`;
+            }
+
+            updateStats(selectedSymbols[0]);
+            updateChartView();
+        };
+
+        const showNoData = () => {
+            document.getElementById('loading').innerHTML = `
+                <div class="no-data">
+                    <div class="no-data-title">No symbols tracked</div>
+                    <p>Contact the administrator to add symbols.</p>
+                </div>
+            `;
+        };
+
+        const updateStats = async (symbol) => {
+            try {
+                const res = await fetch(`/api/stats/${symbol}`);
+                const stats = await res.json();
+                if (stats.total_records === 0) {
+                    document.getElementById('current-price').textContent = '—';
+                    document.getElementById('price-time').textContent = 'No data yet';
+                    document.getElementById('change-pct').textContent = '—';
+                    document.getElementById('change-pct').className = 'stat-value';
+                    document.getElementById('change-range').textContent = '—';
+                    document.getElementById('ath').textContent = '—';
+                    document.getElementById('atl').textContent = '—';
+                    document.getElementById('records').textContent = '0';
+                    return;
+                }
+                document.getElementById('current-price').textContent = formatPrice(stats.current_price);
+                document.getElementById('price-time').textContent = `as of ${formatDate(stats.newest)}`;
+                const changeEl = document.getElementById('change-pct');
+                const sign = stats.change_pct >= 0 ? '+' : '';
+                changeEl.textContent = `${sign}${stats.change_pct}%`;
+                changeEl.className = `stat-value ${stats.change_pct >= 0 ? 'positive' : 'negative'}`;
+                document.getElementById('change-range').textContent = `since ${formatDate(stats.oldest)}`;
+                document.getElementById('ath').textContent = formatPrice(stats.all_time_high);
+                document.getElementById('atl').textContent = formatPrice(stats.all_time_low);
+                document.getElementById('records').textContent = stats.total_records.toLocaleString();
+            } catch (err) { console.error('Failed to load stats:', err); }
+        };
+
+
+        // ===== CHART CREATION =====
+
+        const createPriceChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+
+            // Limit to first 2 symbols for price view
+            const displaySymbols = selectedSymbols.slice(0, 2);
+            const hasData = displaySymbols.some(s => pricesCache[s]?.length > 0);
+            
+            if (!hasData) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">No price data</div>
+                        <p>Go to <a href="/settings">Settings</a> to fetch prices.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('chart-legend').innerHTML = '';
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+
+            const datasets = displaySymbols.map((symbol, index) => {
+                const color = colorPalette[index % colorPalette.length];
+                const prices = filterPrices(pricesCache[symbol] || [], currentDays);
+                const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+                gradient.addColorStop(0, color.glow);
+                gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+                return {
+                    label: symbol.replace('USD', ''),
+                    data: prices.map(p => ({ x: new Date(p.date), y: p.close })),
+                    borderColor: color.line,
+                    borderWidth: displaySymbols.length === 1 ? 1.5 : 2,
+                    backgroundColor: displaySymbols.length === 1 ? gradient : 'transparent',
+                    fill: displaySymbols.length === 1,
+                    tension: 0.1, pointRadius: 0, pointHoverRadius: 4,
+                    pointHoverBackgroundColor: color.line,
+                    pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
+                    yAxisID: displaySymbols.length > 1 ? `y${index}` : 'y'
+                };
+            });
+
+            const scales = {
+                x: {
+                    type: 'time',
+                    time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                    grid: { color: '#1a1a1d', drawBorder: false },
+                    ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                }
+            };
+
+            if (displaySymbols.length > 1) {
+                displaySymbols.forEach((symbol, index) => {
+                    const color = colorPalette[index % colorPalette.length];
+                    scales[`y${index}`] = {
+                        type: 'linear', position: index === 0 ? 'left' : 'right',
+                        grid: { color: index === 0 ? '#1a1a1d' : 'transparent', drawBorder: false },
+                        ticks: { color: color.line, font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => formatPrice(v) }
+                    };
+                });
+            } else {
+                scales.y = {
+                    position: 'right', grid: { color: '#1a1a1d', drawBorder: false },
+                    ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => formatPrice(v) }
+                };
+            }
+
+            chart = new Chart(ctx, {
+                type: 'line', data: { datasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => `${item.dataset.label}: ${formatPrice(item.raw.y)}`
+                            }
+                        }
+                    },
+                    scales
+                }
+            });
+
+            updatePriceLegend(displaySymbols);
+        };
+
+        const createPctDiffChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+
+            const hasData = selectedSymbols.some(s => pricesCache[s]?.length > 0);
+            
+            if (!hasData) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">No price data</div>
+                        <p>Contact the administrator to fetch prices.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('chart-legend').innerHTML = '';
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+
+            const datasets = selectedSymbols.map((symbol, index) => {
+                const color = colorPalette[index % colorPalette.length];
+                const prices = filterPrices(pricesCache[symbol] || [], currentDays);
+                const returns = calculateReturns(prices);
+
+                return {
+                    label: symbol.replace('USD', ''),
+                    data: returns.map(r => ({ x: new Date(r.date), y: r.return })),
+                    borderColor: color.line,
+                    borderWidth: 1.5,
+                    backgroundColor: 'transparent',
+                    fill: false,
+                    tension: 0.1, pointRadius: 0, pointHoverRadius: 4,
+                    pointHoverBackgroundColor: color.line,
+                    pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2
+                };
+            });
+
+            chart = new Chart(ctx, {
+                type: 'line', data: { datasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => {
+                                    const val = item.raw.y;
+                                    const sign = val >= 0 ? '+' : '';
+                                    return `${item.dataset.label}: ${sign}${val.toFixed(2)}%`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                        },
+                        y: {
+                            position: 'right',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                callback: v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`
+                            }
+                        }
+                    }
+                }
+            });
+
+            updateLegend();
+        };
+
+        const createLogRetChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+
+            const hasData = selectedSymbols.some(s => pricesCache[s]?.length > 0);
+            
+            if (!hasData) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">No price data</div>
+                        <p>Contact the administrator to fetch prices.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('chart-legend').innerHTML = '';
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+
+            const datasets = selectedSymbols.map((symbol, index) => {
+                const color = colorPalette[index % colorPalette.length];
+                const prices = filterPrices(pricesCache[symbol] || [], currentDays);
+                const logReturns = calculateLogReturns(prices);
+
+                return {
+                    label: symbol.replace('USD', ''),
+                    data: logReturns.map(r => ({ x: new Date(r.date), y: r.return })),
+                    borderColor: color.line,
+                    borderWidth: 1.5,
+                    backgroundColor: 'transparent',
+                    fill: false,
+                    tension: 0.1, pointRadius: 0, pointHoverRadius: 4,
+                    pointHoverBackgroundColor: color.line,
+                    pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2
+                };
+            });
+
+            chart = new Chart(ctx, {
+                type: 'line', data: { datasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => {
+                                    const val = item.raw.y;
+                                    const sign = val >= 0 ? '+' : '';
+                                    return `${item.dataset.label}: ${sign}${val.toFixed(4)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                        },
+                        y: {
+                            position: 'right',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                callback: v => `${v >= 0 ? '+' : ''}${v.toFixed(3)}`
+                            }
+                        }
+                    }
+                }
+            });
+
+            updateLegend();
+        };
+
+        const createCorrelationChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+
+            const prices1 = filterPrices(pricesCache[selectedSymbols[0]] || [], currentDays);
+            const prices2 = filterPrices(pricesCache[selectedSymbols[1]] || [], currentDays);
+            
+            const windowSize = currentDays === 1 ? 6 : 24;
+            const rollingCorr = calculateRollingCorrelation(prices1, prices2, windowSize);
+            
+            if (rollingCorr.length === 0) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">Not enough data</div>
+                        <p>Need more overlapping data points to calculate correlation.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+            const overallCorr = calculateCorrelation(selectedSymbols[0], selectedSymbols[1]);
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Correlation',
+                        data: rollingCorr.map(r => ({ x: new Date(r.date), y: r.correlation })),
+                        borderColor: '#f59e0b', borderWidth: 2, backgroundColor: 'transparent',
+                        fill: false, tension: 0.2, pointRadius: 0, pointHoverRadius: 4,
+                        pointHoverBackgroundColor: '#f59e0b', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
+                        segment: { borderColor: ctx => getCorrelationColor(ctx.p0.parsed.y) }
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: false,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 14, weight: 500 },
+                            callbacks: { title: items => formatDate(items[0].parsed.x), label: item => `Correlation: ${item.raw.y.toFixed(3)}` }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time', time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                        },
+                        y: {
+                            min: -1, max: 1, position: 'right',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(1) }
+                        }
+                    }
+                }
+            });
+
+            const legendEl = document.getElementById('chart-legend');
+            const corrColor = getCorrelationColor(overallCorr);
+            legendEl.innerHTML = `
+                <div class="legend-item"><span class="legend-dot" style="background: ${colorPalette[0].line}"></span>${getSymbolName(selectedSymbols[0])}</div>
+                <div class="legend-item"><span class="legend-dot" style="background: ${colorPalette[1].line}"></span>${getSymbolName(selectedSymbols[1])}</div>
+                <div class="legend-item" style="margin-left: auto;"><span style="color: ${corrColor}; font-weight: 500;">Overall: ${overallCorr.toFixed(3)}</span></div>
+            `;
+        };
+
+        const createCorrelationMatrix = () => {
+            const matrixEl = document.getElementById('correlation-matrix');
+            const matrix = [];
+            for (let i = 0; i < selectedSymbols.length; i++) {
+                const row = [];
+                for (let j = 0; j < selectedSymbols.length; j++) {
+                    row.push(i === j ? 1 : calculateCorrelation(selectedSymbols[i], selectedSymbols[j]));
+                }
+                matrix.push(row);
+            }
+
+            let html = '<table class="matrix-table"><thead><tr><th></th>';
+            selectedSymbols.forEach(s => html += `<th>${getSymbolShort(s)}</th>`);
+            html += '</tr></thead><tbody>';
+
+            for (let i = 0; i < selectedSymbols.length; i++) {
+                html += `<tr><th>${getSymbolShort(selectedSymbols[i])}</th>`;
+                for (let j = 0; j < selectedSymbols.length; j++) {
+                    const corr = matrix[i][j];
+                    html += `<td class="${i === j ? 'diagonal' : ''}" style="color: ${getCorrelationColor(corr)}">${corr.toFixed(2)}</td>`;
+                }
+                html += '</tr>';
+            }
+            html += '</tbody></table><div class="correlation-scale"><span>-1</span><div class="scale-bar"></div><span>+1</span></div>';
+
+            matrixEl.innerHTML = html;
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('chart-legend').innerHTML = '';
+        };
+
+        const createVolatilityChart = (animate = true) => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            const wasVolatilityChart = chart && chart.data.datasets.some(ds => ds.label.includes('Volatility'));
+            if (chart) chart.destroy();
+
+            // Only show volatility for single symbol
+            const symbol = selectedSymbols[0];
+            const prices = filterPrices(pricesCache[symbol] || [], currentDays);
+            
+            if (prices.length < 25) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">Insufficient data</div>
+                        <p>Need at least 25 hours of data to calculate volatility.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+
+            // Calculate 24-hour rolling volatility
+            const volatilityData = calculateRollingVolatility(prices, 24);
+            
+            const datasets = [];
+
+            // Add 24h rolling volatility if selected
+            if (document.getElementById('vol-24h')?.checked) {
+                datasets.push({
+                    label: '24h rolling',
+                    data: volatilityData.map(v => ({ x: new Date(v.date), y: v.volatility })),
+                    borderColor: '#f59e0b',
+                    borderWidth: 2,
+                    backgroundColor: 'transparent',
+                    fill: false,
+                    tension: 0.2,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHoverBackgroundColor: '#f59e0b',
+                    pointHoverBorderColor: '#fff',
+                    pointHoverBorderWidth: 2
+                });
+            }
+
+            // Add 1-day average if selected
+            if (document.getElementById('vol-1day-avg')?.checked) {
+                const avg1day = calculateMovingAverage(volatilityData, 1);
+                if (avg1day.length > 0) {
+                    datasets.push({
+                        label: '1 day average',
+                        data: avg1day.map(v => ({ x: new Date(v.date), y: v.volatility })),
+                        borderColor: '#3b82f6',
+                        borderWidth: 2,
+                        backgroundColor: 'transparent',
+                        fill: false,
+                        tension: 0.2,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        pointHoverBackgroundColor: '#3b82f6',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 2
+                    });
+                }
+            }
+
+            // Add 7-day average if selected
+            if (document.getElementById('vol-7day-avg')?.checked) {
+                const avg7day = calculateMovingAverage(volatilityData, 7);
+                if (avg7day.length > 0) {
+                    datasets.push({
+                        label: '7 day average',
+                        data: avg7day.map(v => ({ x: new Date(v.date), y: v.volatility })),
+                        borderColor: '#10b981',
+                        borderWidth: 2,
+                        backgroundColor: 'transparent',
+                        fill: false,
+                        tension: 0.2,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        pointHoverBackgroundColor: '#10b981',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 2
+                    });
+                }
+            }
+
+            // Add 14-day average if selected
+            if (document.getElementById('vol-14day-avg')?.checked) {
+                const avg14day = calculateMovingAverage(volatilityData, 14);
+                if (avg14day.length > 0) {
+                    datasets.push({
+                        label: '14 day average',
+                        data: avg14day.map(v => ({ x: new Date(v.date), y: v.volatility })),
+                        borderColor: '#ec4899',
+                        borderWidth: 2,
+                        backgroundColor: 'transparent',
+                        fill: false,
+                        tension: 0.2,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        pointHoverBackgroundColor: '#ec4899',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 2
+                    });
+                }
+            }
+
+            // Add 30-day average if selected
+            if (document.getElementById('vol-30day-avg')?.checked) {
+                const avg30day = calculateMovingAverage(volatilityData, 30);
+                if (avg30day.length > 0) {
+                    datasets.push({
+                        label: '30 day average',
+                        data: avg30day.map(v => ({ x: new Date(v.date), y: v.volatility })),
+                        borderColor: '#8b5cf6',
+                        borderWidth: 2,
+                        backgroundColor: 'transparent',
+                        fill: false,
+                        tension: 0.2,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        pointHoverBackgroundColor: '#8b5cf6',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 2
+                    });
+                }
+            }
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: { datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: wasVolatilityChart ? false : animate,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d',
+                            titleColor: '#a1a1aa',
+                            bodyColor: '#f4f4f5',
+                            borderColor: '#222226',
+                            borderWidth: 1,
+                            padding: 12,
+                            displayColors: true,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => `${item.dataset.label}: ${item.raw.y.toFixed(3)}%`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                maxTicksLimit: 8
+                            }
+                        },
+                        y: {
+                            position: 'right',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                callback: v => `${v.toFixed(2)}%`
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Update legend
+            const legendEl = document.getElementById('chart-legend');
+            legendEl.innerHTML = datasets.map((ds, idx) => {
+                const colors = ['#f59e0b', '#3b82f6', '#10b981', '#ec4899', '#8b5cf6'];
+                return `<div class="legend-item"><span class="legend-dot" style="background: ${colors[idx]}"></span>${ds.label}</div>`;
+            }).join('');
+        };
+
+        const updateVolatilityChart = () => {
+            const hasAnyAvg = document.getElementById('vol-24h')?.checked ||
+                             document.getElementById('vol-1day-avg')?.checked ||
+                             document.getElementById('vol-7day-avg')?.checked || 
+                             document.getElementById('vol-14day-avg')?.checked || 
+                             document.getElementById('vol-30day-avg')?.checked;
+            
+            if (hasAnyAvg) {
+                // At least one option is selected
+                const wasVolatilityView = currentView === 'volatility';
+                const hadVolatility = chart && chart.data.datasets.length > 0 && (
+                    chart.data.datasets.some(ds => ds.label.includes('rolling') || ds.label.includes('average'))
+                );
+                
+                // Switch to volatility view and highlight button
+                currentView = 'volatility';
+                document.querySelectorAll('.view-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.view === 'volatility');
+                });
+                
+                // Animate only on first option selection (transition from price to first volatility metric)
+                const shouldAnimate = !wasVolatilityView || !hadVolatility;
+                createVolatilityChart(shouldAnimate);
+            } else {
+                // No options selected - switch back to price view
+                if (currentView === 'volatility') {
+                    setView('price');
+                }
+            }
+        };
+
+        const createBollingerChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+
+            // Only show Bollinger Bands for single symbol
+            const symbol = selectedSymbols[0];
+            const prices = filterPrices(pricesCache[symbol] || [], currentDays);
+            
+            if (prices.length < 20) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">Insufficient data</div>
+                        <p>Need at least 20 hours of data to calculate Bollinger Bands.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+
+            // Calculate Bollinger Bands with 20-period window
+            const bollingerData = calculateBollingerBands(prices, 20, 2);
+            
+            const datasets = [
+                // Lower band (base for fill)
+                {
+                    label: 'Lower Band',
+                    data: bollingerData.map(b => ({ x: new Date(b.date), y: b.lower })),
+                    borderColor: '#71717a',
+                    borderWidth: 1,
+                    borderDash: [5, 5],
+                    backgroundColor: 'transparent',
+                    fill: false,
+                    tension: 0.1,
+                    pointRadius: 0,
+                    pointHoverRadius: 0
+                },
+                // Upper band (fills down to lower band)
+                {
+                    label: 'Upper Band',
+                    data: bollingerData.map(b => ({ x: new Date(b.date), y: b.upper })),
+                    borderColor: '#71717a',
+                    borderWidth: 1,
+                    borderDash: [5, 5],
+                    backgroundColor: 'rgba(113, 113, 122, 0.3)',
+                    fill: '-1', // Fill to previous dataset (lower band)
+                    tension: 0.1,
+                    pointRadius: 0,
+                    pointHoverRadius: 0
+                },
+                // Middle band (SMA)
+                {
+                    label: 'Middle Band (SMA)',
+                    data: bollingerData.map(b => ({ x: new Date(b.date), y: b.middle })),
+                    borderColor: '#3b82f6',
+                    borderWidth: 1.5,
+                    backgroundColor: 'transparent',
+                    fill: false,
+                    tension: 0.1,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHoverBackgroundColor: '#3b82f6',
+                    pointHoverBorderColor: '#fff',
+                    pointHoverBorderWidth: 2
+                },
+                // Price line
+                {
+                    label: 'Price',
+                    data: bollingerData.map(b => ({ x: new Date(b.date), y: b.price })),
+                    borderColor: '#f59e0b',
+                    borderWidth: 2,
+                    backgroundColor: 'transparent',
+                    fill: false,
+                    tension: 0.1,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHoverBackgroundColor: '#f59e0b',
+                    pointHoverBorderColor: '#fff',
+                    pointHoverBorderWidth: 2
+                }
+            ];
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: { datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d',
+                            titleColor: '#a1a1aa',
+                            bodyColor: '#f4f4f5',
+                            borderColor: '#222226',
+                            borderWidth: 1,
+                            padding: 12,
+                            displayColors: true,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => `${item.dataset.label}: ${formatPrice(item.raw.y)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                maxTicksLimit: 8
+                            }
+                        },
+                        y: {
+                            position: 'right',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                callback: v => formatPrice(v)
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Update legend
+            const legendEl = document.getElementById('chart-legend');
+            legendEl.innerHTML = `
+                <div class="legend-item"><span class="legend-dot" style="background: #f59e0b"></span>Price</div>
+                <div class="legend-item"><span class="legend-dot" style="background: #3b82f6"></span>Middle Band (20 SMA)</div>
+                <div class="legend-item"><span class="legend-dot" style="background: #71717a"></span>Upper/Lower (±2σ)</div>
+            `;
+        };
+
+        const createVWAPChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+
+            // Only show VWAP for single symbol
+            const symbol = selectedSymbols[0];
+            const prices = filterPrices(pricesCache[symbol] || [], currentDays);
+            
+            if (prices.length < 2) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">Insufficient data</div>
+                        <p>Need at least 2 hours of data to calculate VWAP.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+
+            // Calculate VWAP with 2 standard deviation bands
+            const vwapData = calculateVWAP(prices, 2);
+            
+            const datasets = [
+                // Lower band (base for fill)
+                {
+                    label: 'Lower Band',
+                    data: vwapData.map(v => ({ x: new Date(v.date), y: v.lower })),
+                    borderColor: '#71717a',
+                    borderWidth: 1,
+                    borderDash: [5, 5],
+                    backgroundColor: 'transparent',
+                    fill: false,
+                    tension: 0.1,
+                    pointRadius: 0,
+                    pointHoverRadius: 0
+                },
+                // Upper band (fills down to lower band)
+                {
+                    label: 'Upper Band',
+                    data: vwapData.map(v => ({ x: new Date(v.date), y: v.upper })),
+                    borderColor: '#71717a',
+                    borderWidth: 1,
+                    borderDash: [5, 5],
+                    backgroundColor: 'rgba(113, 113, 122, 0.3)',
+                    fill: '-1', // Fill to previous dataset (lower band)
+                    tension: 0.1,
+                    pointRadius: 0,
+                    pointHoverRadius: 0
+                },
+                // VWAP line
+                {
+                    label: 'VWAP',
+                    data: vwapData.map(v => ({ x: new Date(v.date), y: v.vwap })),
+                    borderColor: '#10b981',
+                    borderWidth: 2,
+                    backgroundColor: 'transparent',
+                    fill: false,
+                    tension: 0.1,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHoverBackgroundColor: '#10b981',
+                    pointHoverBorderColor: '#fff',
+                    pointHoverBorderWidth: 2
+                },
+                // Price line
+                {
+                    label: 'Price',
+                    data: vwapData.map(v => ({ x: new Date(v.date), y: v.price })),
+                    borderColor: '#f59e0b',
+                    borderWidth: 2,
+                    backgroundColor: 'transparent',
+                    fill: false,
+                    tension: 0.1,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHoverBackgroundColor: '#f59e0b',
+                    pointHoverBorderColor: '#fff',
+                    pointHoverBorderWidth: 2
+                }
+            ];
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: { datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d',
+                            titleColor: '#a1a1aa',
+                            bodyColor: '#f4f4f5',
+                            borderColor: '#222226',
+                            borderWidth: 1,
+                            padding: 12,
+                            displayColors: true,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => `${item.dataset.label}: ${formatPrice(item.raw.y)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                maxTicksLimit: 8
+                            }
+                        },
+                        y: {
+                            position: 'right',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                callback: v => formatPrice(v)
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Update legend
+            const legendEl = document.getElementById('chart-legend');
+            legendEl.innerHTML = `
+                <div class="legend-item"><span class="legend-dot" style="background: #f59e0b"></span>Price</div>
+                <div class="legend-item"><span class="legend-dot" style="background: #10b981"></span>VWAP</div>
+                <div class="legend-item"><span class="legend-dot" style="background: #71717a"></span>Upper/Lower (±2σ)</div>
+            `;
+        };
+
+        const createAverageChart = (animate = true) => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            const wasAverageChart = chart && chart.data.datasets.some(ds => ds.label.includes('MA'));
+            if (chart) chart.destroy();
+
+            // Only show moving averages for single symbol
+            const symbol = selectedSymbols[0];
+            const prices = filterPrices(pricesCache[symbol] || [], currentDays);
+            
+            if (prices.length < 24) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">Insufficient data</div>
+                        <p>Need at least 24 hours of data to calculate moving averages.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+
+            // Base dataset: price
+            const color = colorPalette[0];
+            const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+            gradient.addColorStop(0, color.glow);
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+            const datasets = [
+                {
+                    label: 'Price',
+                    data: prices.map(p => ({ x: new Date(p.date), y: p.close })),
+                    borderColor: color.line,
+                    borderWidth: 1.5,
+                    backgroundColor: gradient,
+                    fill: true,
+                    tension: 0.1,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHoverBackgroundColor: color.line,
+                    pointHoverBorderColor: '#fff',
+                    pointHoverBorderWidth: 2
+                }
+            ];
+
+            const legendItems = [`<div class="legend-item"><span class="legend-dot" style="background: ${color.line}"></span>Price</div>`];
+
+            // Add 7-day MA if selected
+            if (document.getElementById('avg-7day')?.checked && prices.length >= 7 * 24) {
+                const ma7 = calculatePriceMovingAverage(prices, 7);
+                if (ma7.length > 0) {
+                    datasets.push({
+                        label: '7 day MA',
+                        data: ma7.map(m => ({ x: new Date(m.date), y: m.average })),
+                        borderColor: '#3b82f6',
+                        borderWidth: 2,
+                        backgroundColor: 'transparent',
+                        fill: false,
+                        tension: 0.2,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        pointHoverBackgroundColor: '#3b82f6',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 2
+                    });
+                    legendItems.push(`<div class="legend-item"><span class="legend-dot" style="background: #3b82f6"></span>7 day MA</div>`);
+                }
+            }
+
+            // Add 14-day MA if selected
+            if (document.getElementById('avg-14day')?.checked && prices.length >= 14 * 24) {
+                const ma14 = calculatePriceMovingAverage(prices, 14);
+                if (ma14.length > 0) {
+                    datasets.push({
+                        label: '14 day MA',
+                        data: ma14.map(m => ({ x: new Date(m.date), y: m.average })),
+                        borderColor: '#10b981',
+                        borderWidth: 2,
+                        backgroundColor: 'transparent',
+                        fill: false,
+                        tension: 0.2,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        pointHoverBackgroundColor: '#10b981',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 2
+                    });
+                    legendItems.push(`<div class="legend-item"><span class="legend-dot" style="background: #10b981"></span>14 day MA</div>`);
+                }
+            }
+
+            // Add 30-day MA if selected
+            if (document.getElementById('avg-30day')?.checked && prices.length >= 30 * 24) {
+                const ma30 = calculatePriceMovingAverage(prices, 30);
+                if (ma30.length > 0) {
+                    datasets.push({
+                        label: '30 day MA',
+                        data: ma30.map(m => ({ x: new Date(m.date), y: m.average })),
+                        borderColor: '#8b5cf6',
+                        borderWidth: 2,
+                        backgroundColor: 'transparent',
+                        fill: false,
+                        tension: 0.2,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        pointHoverBackgroundColor: '#8b5cf6',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 2
+                    });
+                    legendItems.push(`<div class="legend-item"><span class="legend-dot" style="background: #8b5cf6"></span>30 day MA</div>`);
+                }
+            }
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: { datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: wasAverageChart ? false : animate,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d',
+                            titleColor: '#a1a1aa',
+                            bodyColor: '#f4f4f5',
+                            borderColor: '#222226',
+                            borderWidth: 1,
+                            padding: 12,
+                            displayColors: true,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => `${item.dataset.label}: ${formatPrice(item.raw.y)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                maxTicksLimit: 8
+                            }
+                        },
+                        y: {
+                            position: 'right',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                callback: v => formatPrice(v)
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Update legend
+            const legendEl = document.getElementById('chart-legend');
+            legendEl.innerHTML = legendItems.join('');
+        };
+
+        const updateAverageChart = () => {
+            const hasAnyMA = document.getElementById('avg-7day')?.checked || 
+                             document.getElementById('avg-14day')?.checked || 
+                             document.getElementById('avg-30day')?.checked;
+            
+            if (hasAnyMA) {
+                // At least one MA is selected
+                const wasAverageView = currentView === 'average';
+                const hadMAs = chart && chart.data.datasets.some(ds => ds.label.includes('MA'));
+                
+                // Switch to average view and highlight both Price and Average buttons
+                currentView = 'average';
+                document.querySelectorAll('.view-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.view === 'average' || btn.dataset.view === 'price');
+                });
+                
+                // Animate only on first MA selection (transition from price to first MA)
+                const shouldAnimate = !wasAverageView || !hadMAs;
+                createAverageChart(shouldAnimate);
+            } else {
+                // No MAs selected - switch back to price view
+                if (currentView === 'average') {
+                    setView('price');
+                }
+            }
+        };
+
+        /**
+         * Intersect multiple price arrays so every returned array contains
+         * only the timestamps that appear in ALL of the supplied arrays.
+         *
+         * Timestamps are compared at minute precision using a UNIX-epoch key
+         * (Math.floor(ms / 60000)), which is robust against different string
+         * formats stored for crypto vs index data.
+         *
+         * Usage:
+         *   const [filteredCrypto, filteredIdx] = intersectPriceArrays(cryptoArr, idxArr);
+         *   const [a, b, c] = intersectPriceArrays(arr1, arr2, arr3);
+         */
+        const intersectPriceArrays = (...arrays) => {
+            if (arrays.length <= 1) return arrays;
+            const toKey = dateStr => Math.floor(new Date(dateStr).getTime() / 60000);
+            // Build a key-set for each array
+            const keySets = arrays.map(arr => new Set(arr.map(p => toKey(p.date))));
+            // Intersect all key-sets to find timestamps present in every array
+            let commonKeys = keySets[0];
+            for (let i = 1; i < keySets.length; i++) {
+                commonKeys = new Set([...commonKeys].filter(k => keySets[i].has(k)));
+            }
+            return arrays.map(arr => arr.filter(p => commonKeys.has(toKey(p.date))));
+        };
+
+        const createIndexOnlyChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+
+            // Time-filter each index, then intersect timestamps when 2 are selected
+            let rawPricesPerIndex = selectedIndexes.map(sym =>
+                filterPrices(indexPricesCache[sym] || [], currentDays)
+            );
+            if (selectedIndexes.length > 1) {
+                rawPricesPerIndex = intersectPriceArrays(...rawPricesPerIndex);
+            }
+
+            const isSingle = selectedIndexes.length === 1;
+            const datasets = selectedIndexes.map((sym, i) => {
+                const color = INDEX_COLOR_PALETTE[i % INDEX_COLOR_PALETTE.length];
+                const prices = rawPricesPerIndex[i];
+                return { color, sym, prices, dataset: {
+                    label: getIndexName(sym),
+                    data: prices.map(p => ({ x: new Date(p.date), y: p.close })),
+                    borderColor: color.line,
+                    backgroundColor: isSingle ? color.glow : 'transparent',
+                    borderWidth: 1.5,
+                    fill: isSingle,
+                    tension: 0.1,
+                    pointRadius: 0, pointHoverRadius: 4,
+                    pointHoverBackgroundColor: color.line,
+                    pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
+                    yAxisID: isSingle ? 'y' : `y${i}`,
+                }};
+            });
+
+            if (datasets.every(d => d.prices.length === 0)) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data"><div class="no-data-title">No index data yet</div>
+                    <p>Data will be fetched automatically on the next scheduler run.</p></div>`;
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('chart-legend').innerHTML = '';
+                return;
+            }
+            document.getElementById('loading').style.display = 'none';
+
+            const scales = {
+                x: {
+                    type: 'timeseries',
+                    time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                    grid: { color: '#1a1a1d', drawBorder: false },
+                    ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                }
+            };
+            if (isSingle) {
+                scales.y = {
+                    position: 'right', grid: { color: '#1a1a1d', drawBorder: false },
+                    ticks: { color: datasets[0].color.line, font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toLocaleString(undefined, { maximumFractionDigits: 0 }) }
+                };
+            } else {
+                datasets.forEach(({ color }, i) => {
+                    scales[`y${i}`] = {
+                        type: 'linear', position: i === 0 ? 'left' : 'right',
+                        grid: { color: i === 0 ? '#1a1a1d' : 'transparent', drawBorder: false },
+                        ticks: { color: color.line, font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toLocaleString(undefined, { maximumFractionDigits: 0 }) }
+                    };
+                });
+            }
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: { datasets: datasets.map(d => d.dataset) },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => `${item.dataset.label}: ${item.raw.y.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                            }
+                        }
+                    },
+                    scales
+                }
+            });
+
+            const legendEl = document.getElementById('chart-legend');
+            legendEl.innerHTML = isSingle ? '' : datasets.map(d =>
+                `<div class="legend-item"><span class="legend-dot" style="background: ${d.color.line}"></span>${getIndexName(d.sym)} (pts)</div>`
+            ).join('');
+        };
+
+        const createDualAxisChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+
+            const cryptoSymbol = selectedSymbols[0];
+            const cryptoColor = colorPalette[0];
+
+            // Time-filter both series then intersect to shared timestamps only
+            const rawCrypto = filterPrices(pricesCache[cryptoSymbol] || [], currentDays);
+            const rawIndex  = filterPrices(indexPricesCache[selectedIndexes[0]] || [], currentDays);
+            const [cryptoPrices, idxPrices] = intersectPriceArrays(rawCrypto, rawIndex);
+
+            const idxSym   = selectedIndexes[0];
+            const idxColor = INDEX_COLOR_PALETTE[0];
+            const idxDatasets = [{
+                dataset: {
+                    label: getIndexName(idxSym),
+                    data: idxPrices.map(p => ({ x: new Date(p.date), y: p.close })),
+                    borderColor: idxColor.line,
+                    backgroundColor: 'transparent',
+                    borderWidth: 1.5,
+                    fill: false,
+                    tension: 0.1,
+                    pointRadius: 0, pointHoverRadius: 4,
+                    pointHoverBackgroundColor: idxColor.line,
+                    pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
+                    yAxisID: 'yRight',
+                },
+                color: idxColor,
+                sym: idxSym,
+                prices: idxPrices,
+            }];
+
+            const hasAnyData = cryptoPrices.length > 0 || idxDatasets.some(d => d.prices.length > 0);
+            if (!hasAnyData) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">No price data</div>
+                        <p>Data is loading for one or both series.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('chart-legend').innerHTML = '';
+                return;
+            }
+            document.getElementById('loading').style.display = 'none';
+
+            const cryptoDataset = {
+                label: cryptoSymbol.replace('USD', ''),
+                data: cryptoPrices.map(p => ({ x: new Date(p.date), y: p.close })),
+                borderColor: cryptoColor.line,
+                backgroundColor: 'transparent',
+                borderWidth: 1.5,
+                fill: false,
+                tension: 0.1,
+                pointRadius: 0, pointHoverRadius: 4,
+                pointHoverBackgroundColor: cryptoColor.line,
+                pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
+                yAxisID: 'yLeft',
+            };
+
+            const rightTickColor = idxColor.line;
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: { datasets: [cryptoDataset, ...idxDatasets.map(d => d.dataset)] },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => {
+                                    const val = item.raw.y;
+                                    return item.datasetIndex === 0
+                                        ? `${item.dataset.label}: ${formatPrice(val)}`
+                                        : `${item.dataset.label}: ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'timeseries',
+                            time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                        },
+                        yLeft: {
+                            type: 'linear', position: 'left',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: {
+                                color: cryptoColor.line,
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                callback: v => formatPrice(v)
+                            }
+                        },
+                        yRight: {
+                            type: 'linear', position: 'right',
+                            grid: { drawOnChartArea: false, drawBorder: false },
+                            ticks: {
+                                color: rightTickColor,
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                callback: v => v.toLocaleString(undefined, { maximumFractionDigits: 0 })
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Legend: crypto + all active indexes
+            const legendItems = [
+                `<div class="legend-item"><span class="legend-dot" style="background: ${cryptoColor.line}"></span>${getSymbolName(cryptoSymbol)} (USD)</div>`,
+                ...idxDatasets.map(d =>
+                    `<div class="legend-item"><span class="legend-dot" style="background: ${d.color.line}"></span>${getIndexName(d.sym)} (pts)</div>`
+                ),
+            ];
+            document.getElementById('chart-legend').innerHTML = legendItems.join('');
+        };
+
+        const updatePriceLegend = (displaySymbols) => {
+            const legendEl = document.getElementById('chart-legend');
+            if (displaySymbols.length <= 1) { legendEl.innerHTML = ''; return; }
+            legendEl.innerHTML = displaySymbols.map((symbol, index) => {
+                const color = colorPalette[index % colorPalette.length];
+                return `<div class="legend-item"><span class="legend-dot" style="background: ${color.line}"></span>${getSymbolName(symbol)}</div>`;
+            }).join('');
+        };
+
+        const updateLegend = () => {
+            const legendEl = document.getElementById('chart-legend');
+            if (selectedSymbols.length <= 1) { legendEl.innerHTML = ''; return; }
+            legendEl.innerHTML = selectedSymbols.map((symbol, index) => {
+                const color = colorPalette[index % colorPalette.length];
+                return `<div class="legend-item"><span class="legend-dot" style="background: ${color.line}"></span>${getSymbolName(symbol)}</div>`;
+            }).join('');
+        };
+
+        // ===== EVENT LISTENERS =====
+
+        // Hide MA options whose period >= the selected time window (they'd be meaningless).
+        // Uncheck any that become hidden so the chart stays consistent.
+        const updateAverageOptions = () => {
+            [
+                { id: 'avg-7day',  days: 7  },
+                { id: 'avg-14day', days: 14 },
+                { id: 'avg-30day', days: 30 },
+            ].forEach(({ id, days }) => {
+                const input = document.getElementById(id);
+                if (!input) return;
+                const label = input.closest('label');
+                const hide = currentDays > 0 && days >= currentDays;
+                if (label) label.style.display = hide ? 'none' : '';
+                if (hide && input.checked) {
+                    input.checked = false;
+                    updateAverageChart();
+                }
+            });
+        };
+
+        document.querySelectorAll('.time-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentDays = parseInt(btn.dataset.days);
+                updateAverageOptions();
+                updateChartView();
+            });
+        });
+
+        // Close dropdowns when clicking outside
+        document.addEventListener('click', (e) => {
+            // Check if click is outside all dropdown containers
+            const isDropdownClick = e.target.closest('.view-btn-dropdown');
+            if (!isDropdownClick) {
+                closeAllDropdowns();
+            }
+        });
+
+        // Prevent dropdown from closing when clicking inside it
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('.dropdown-menu')) {
+                e.stopPropagation();
+            }
+        }, true);
+
+        // Initialize
+        loadSymbols();
+        loadIndexes();
+    </script>
+</body>
+</html>

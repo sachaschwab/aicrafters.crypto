@@ -1,0 +1,132 @@
+"""Scheduled tasks for updating crypto prices and market index prices."""
+
+from datetime import datetime
+from apscheduler.schedulers.background import BackgroundScheduler
+from database import (
+    get_tracked_symbols, insert_prices, update_symbol_fetched,
+    get_tracked_indexes, update_index_fetched,
+)
+from api import FMPClient
+
+
+def update_all_prices():
+    """
+    Fetch and update prices for all active tracked symbols.
+    This function is called by the scheduler.
+    """
+    print(f"[SCHEDULER] Starting price update at {datetime.now()}")
+    
+    try:
+        # Get all tracked symbols
+        symbols = get_tracked_symbols()
+        active_symbols = [sym for sym in symbols if sym["is_active"]]
+        
+        if not active_symbols:
+            print("[SCHEDULER] No active symbols to update")
+            return
+        
+        print(f"[SCHEDULER] Updating {len(active_symbols)} symbols: {[s['symbol'] for s in active_symbols]}")
+        
+        # Initialize API client
+        client = FMPClient()
+        
+        success_count = 0
+        error_count = 0
+        
+        # Fetch prices for each symbol
+        for sym in active_symbols:
+            symbol = sym["symbol"]
+            try:
+                print(f"[SCHEDULER] Fetching prices for {symbol}...")
+                prices = client.get_hourly_prices(symbol)
+                
+                if prices:
+                    inserted = insert_prices(symbol, prices)
+                    update_symbol_fetched(symbol)
+                    print(f"[SCHEDULER] ✓ {symbol}: Fetched {len(prices)} records, inserted/updated {inserted}")
+                    success_count += 1
+                else:
+                    print(f"[SCHEDULER] ✗ {symbol}: No prices returned from API")
+                    error_count += 1
+                    
+            except Exception as e:
+                print(f"[SCHEDULER] ✗ {symbol}: Error - {str(e)}")
+                error_count += 1
+        
+        print(f"[SCHEDULER] Update complete: {success_count} successful, {error_count} errors")
+        
+    except Exception as e:
+        print(f"[SCHEDULER] Fatal error during price update: {str(e)}")
+        import traceback
+        traceback.print_exc()
+
+
+def update_all_index_prices():
+    """
+    Fetch and update prices for all active tracked market indexes.
+    Prices are stored in the same hourly_prices table as crypto data.
+    """
+    print(f"[SCHEDULER] Starting index price update at {datetime.now()}")
+    try:
+        indexes = get_tracked_indexes()
+        if not indexes:
+            print("[SCHEDULER] No active indexes to update")
+            return
+
+        print(f"[SCHEDULER] Updating {len(indexes)} indexes: {[i['symbol'] for i in indexes]}")
+        client = FMPClient()
+
+        for idx in indexes:
+            symbol = idx["symbol"]
+            try:
+                print(f"[SCHEDULER] Fetching 5-min prices for {symbol} (filtering to :00 candles)...")
+                prices = client.get_5min_prices(symbol, keep_only_full_hours=True)
+                if prices:
+                    inserted = insert_prices(symbol, prices)
+                    update_index_fetched(symbol)
+                    print(f"[SCHEDULER] ✓ {symbol}: Stored {inserted} full-hour records")
+                else:
+                    print(f"[SCHEDULER] ✗ {symbol}: No prices returned from API")
+            except Exception as e:
+                print(f"[SCHEDULER] ✗ {symbol}: Error - {str(e)}")
+
+    except Exception as e:
+        print(f"[SCHEDULER] Fatal error during index update: {str(e)}")
+        import traceback
+        traceback.print_exc()
+
+
+def start_scheduler():
+    """
+    Initialize and start the background scheduler.
+    Updates prices every hour.
+    """
+    scheduler = BackgroundScheduler()
+    
+    # Schedule the update_all_prices function to run every hour
+    scheduler.add_job(
+        func=update_all_prices,
+        trigger="interval",
+        hours=1,
+        id="update_prices",
+        name="Update crypto prices",
+        replace_existing=True,
+        # Run immediately on startup as well
+        next_run_time=datetime.now()
+    )
+    
+    scheduler.add_job(
+        func=update_all_index_prices,
+        trigger="interval",
+        hours=1,
+        id="update_index_prices",
+        name="Update market index prices",
+        replace_existing=True,
+        next_run_time=datetime.now()
+    )
+
+    scheduler.start()
+    print("[SCHEDULER] Background scheduler started - crypto and index prices will update every hour")
+
+    return scheduler
+
