@@ -540,11 +540,15 @@
                         <button class="view-btn" data-view="pctdiff" onclick="setView('pctdiff')">% Diff</button>
                         <button class="view-btn" data-view="logret" onclick="setView('logret')" style="display: none;">Log Ret</button>
                         <button class="view-btn" data-view="correlation" onclick="setView('correlation')">Correlation</button>
+                        <button class="view-btn" data-view="spreadz" onclick="setView('spreadz')">Spread Z</button>
+                        <button class="view-btn" data-view="beta" onclick="setView('beta')">Beta</button>
+                        <button class="view-btn" data-view="relstrength" onclick="setView('relstrength')">Rel Strength</button>
+                        <button class="view-btn" data-view="cointegration" onclick="setView('cointegration')">Cointegration</button>
+                        <button class="view-btn" data-view="volratio" onclick="setView('volratio')">Vol Ratio</button>
                     </div>
                     <span class="view-note" id="view-note"></span>
                 </div>
                 <div class="time-filters">
-                    <button class="time-btn" data-days="1">24H</button>
                     <button class="time-btn" data-days="7">7D</button>
                     <button class="time-btn" data-days="30">30D</button>
                     <button class="time-btn active" data-days="0">ALL</button>
@@ -726,11 +730,12 @@
             return result;
         };
 
-        // Calculate log returns: ln(P_t / P_{t-1})
+        // Calculate daily log returns from hourly data: ln(P_t / P_{t-24h})
         const calculateLogReturns = (prices) => {
             const returns = [];
-            for (let i = 1; i < prices.length; i++) {
-                const logRet = Math.log(prices[i].close / prices[i-1].close);
+            const hoursPerDay = 24;
+            for (let i = hoursPerDay; i < prices.length; i += hoursPerDay) {
+                const logRet = Math.log(prices[i].close / prices[i - hoursPerDay].close);
                 returns.push({ date: prices[i].date, return: logRet });
             }
             return returns;
@@ -789,6 +794,130 @@
             const returns2 = calculateReturns(prices2);
             const [aligned1, aligned2] = alignReturns(returns1, returns2);
             return pearsonCorrelation(aligned1, aligned2);
+        };
+
+        const getAlignedPricePairs = (symbol1, symbol2) => {
+            const prices1 = filterPrices(pricesCache[symbol1] || [], currentDays);
+            const prices2 = filterPrices(pricesCache[symbol2] || [], currentDays);
+            const dateMap = new Map();
+
+            prices1.forEach(p => dateMap.set(p.date, { date: p.date, p1: p.close }));
+            prices2.forEach(p => {
+                if (dateMap.has(p.date)) dateMap.get(p.date).p2 = p.close;
+            });
+
+            return Array.from(dateMap.values())
+                .filter(d => Number.isFinite(d.p1) && Number.isFinite(d.p2) && d.p1 > 0 && d.p2 > 0)
+                .sort((a, b) => new Date(a.date) - new Date(b.date));
+        };
+
+        const calculateOLS = (y, x) => {
+            const n = Math.min(y.length, x.length);
+            if (n < 2) return { alpha: 0, beta: 1 };
+
+            const meanY = y.reduce((sum, val) => sum + val, 0) / n;
+            const meanX = x.reduce((sum, val) => sum + val, 0) / n;
+            let cov = 0;
+            let varX = 0;
+
+            for (let i = 0; i < n; i++) {
+                const dx = x[i] - meanX;
+                cov += dx * (y[i] - meanY);
+                varX += dx * dx;
+            }
+
+            const beta = varX === 0 ? 1 : cov / varX;
+            const alpha = meanY - beta * meanX;
+            return { alpha, beta };
+        };
+
+        const calculateRollingBeta = (aligned, windowSize = 24) => {
+            if (aligned.length < windowSize + 1) return [];
+            const out = [];
+            const returns = [];
+            for (let i = 1; i < aligned.length; i++) {
+                returns.push({
+                    date: aligned[i].date,
+                    r1: (aligned[i].p1 - aligned[i - 1].p1) / aligned[i - 1].p1,
+                    r2: (aligned[i].p2 - aligned[i - 1].p2) / aligned[i - 1].p2
+                });
+            }
+
+            for (let i = windowSize - 1; i < returns.length; i++) {
+                const window = returns.slice(i - windowSize + 1, i + 1);
+                const x = window.map(d => d.r2);
+                const y = window.map(d => d.r1);
+                const meanX = x.reduce((sum, v) => sum + v, 0) / x.length;
+                const meanY = y.reduce((sum, v) => sum + v, 0) / y.length;
+                let cov = 0;
+                let varX = 0;
+                for (let j = 0; j < x.length; j++) {
+                    const dx = x[j] - meanX;
+                    cov += dx * (y[j] - meanY);
+                    varX += dx * dx;
+                }
+                out.push({ date: returns[i].date, beta: varX === 0 ? 0 : cov / varX });
+            }
+            return out;
+        };
+
+        const calculateRollingVolRatio = (aligned, windowSize = 24) => {
+            if (aligned.length < windowSize + 1) return [];
+            const returns = [];
+            for (let i = 1; i < aligned.length; i++) {
+                returns.push({
+                    date: aligned[i].date,
+                    r1: (aligned[i].p1 - aligned[i - 1].p1) / aligned[i - 1].p1,
+                    r2: (aligned[i].p2 - aligned[i - 1].p2) / aligned[i - 1].p2
+                });
+            }
+
+            const out = [];
+            for (let i = windowSize - 1; i < returns.length; i++) {
+                const window = returns.slice(i - windowSize + 1, i + 1);
+                const mean1 = window.reduce((sum, d) => sum + d.r1, 0) / window.length;
+                const mean2 = window.reduce((sum, d) => sum + d.r2, 0) / window.length;
+                const var1 = window.reduce((sum, d) => sum + Math.pow(d.r1 - mean1, 2), 0) / window.length;
+                const var2 = window.reduce((sum, d) => sum + Math.pow(d.r2 - mean2, 2), 0) / window.length;
+                const vol1 = Math.sqrt(var1);
+                const vol2 = Math.sqrt(var2);
+                out.push({ date: returns[i].date, ratio: vol2 === 0 ? 0 : vol1 / vol2 });
+            }
+            return out;
+        };
+
+        const calculateCointegrationScoreSeries = (aligned, windowSize = 120) => {
+            if (aligned.length < windowSize) return [];
+            const out = [];
+            for (let i = windowSize - 1; i < aligned.length; i++) {
+                const window = aligned.slice(i - windowSize + 1, i + 1);
+                const y = window.map(d => Math.log(d.p1));
+                const x = window.map(d => Math.log(d.p2));
+                const { alpha, beta } = calculateOLS(y, x);
+                const residuals = y.map((val, idx) => val - (alpha + beta * x[idx]));
+
+                let num = 0;
+                let den = 0;
+                for (let j = 1; j < residuals.length; j++) {
+                    num += residuals[j] * residuals[j - 1];
+                    den += residuals[j - 1] * residuals[j - 1];
+                }
+                const phi = den === 0 ? 1 : num / den;
+                const score = Math.max(0, Math.min(1, 1 - Math.abs(phi)));
+                out.push({ date: aligned[i].date, score, beta });
+            }
+            return out;
+        };
+
+        const renderPairNoData = (message) => {
+            document.getElementById('loading').innerHTML = `
+                <div class="no-data">
+                    <div class="no-data-title">Pair data unavailable</div>
+                    <p>${message}</p>
+                </div>
+            `;
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('chart-legend').innerHTML = '';
         };
 
         const getCorrelationColor = (corr) => {
@@ -904,7 +1033,7 @@
                 createPctDiffChart();
             } else if (currentView === 'logret') {
                 // Log returns view - all symbols on same scale
-                chartTitle.textContent = 'Log Returns';
+                chartTitle.textContent = 'Daily Log Returns';
                 createLogRetChart();
             } else if (currentView === 'correlation') {
                 if (chart) { chart.destroy(); chart = null; }
@@ -919,6 +1048,26 @@
                     correlationMatrix.classList.add('visible');
                     createCorrelationMatrix();
                 }
+            } else if (currentView === 'spreadz') {
+                chartTitle.textContent = 'Spread Z-Score';
+                viewNote.textContent = 'Pair metric: values beyond +/-2 may indicate mean-reversion extremes.';
+                createSpreadZChart();
+            } else if (currentView === 'beta') {
+                chartTitle.textContent = 'Rolling Beta (24h)';
+                viewNote.textContent = 'Pair metric: beta estimates hedge ratio sensitivity of first symbol vs second.';
+                createRollingBetaChart();
+            } else if (currentView === 'relstrength') {
+                chartTitle.textContent = 'Relative Strength (Normalized)';
+                viewNote.textContent = 'Pair metric: above 100 means the first symbol is outperforming the second.';
+                createRelativeStrengthChart();
+            } else if (currentView === 'cointegration') {
+                chartTitle.textContent = 'Cointegration Score';
+                viewNote.textContent = 'Heuristic score (0-1): higher values suggest more mean-reverting spread behavior.';
+                createCointegrationScoreChart();
+            } else if (currentView === 'volratio') {
+                chartTitle.textContent = 'Volatility Ratio (24h)';
+                viewNote.textContent = 'Pair metric: above 1 means the first symbol is currently more volatile.';
+                createVolRatioChart();
             } else if (currentView === 'volatility') {
                 chartTitle.textContent = 'Price Volatility';
                 createVolatilityChart(false); // Don't animate when clicking the button
@@ -1191,6 +1340,7 @@
             }
 
             const isSingleSymbol = selectedSymbols.length === 1;
+            const isPair = selectedSymbols.length === 2;
             
             // Show view toggle for both single and multiple symbols
             viewToggle.classList.add('visible');
@@ -1203,7 +1353,10 @@
                     btn.style.display = (view === 'price' || view === 'average' || view === 'volatility' || view === 'bollinger' || view === 'vwap') ? 'block' : 'none';
                 } else {
                     // Multiple symbols: show comparison views, hide average, volatility, bollinger, and vwap
-                    btn.style.display = (view === 'average' || view === 'volatility' || view === 'bollinger' || view === 'vwap') ? 'none' : '';
+                    const pairOnlyViews = ['spreadz', 'beta', 'relstrength', 'cointegration', 'volratio'];
+                    const isSingleOnly = (view === 'average' || view === 'volatility' || view === 'bollinger' || view === 'vwap');
+                    const isPairOnly = pairOnlyViews.includes(view);
+                    btn.style.display = isSingleOnly || (isPairOnly && !isPair) ? 'none' : '';
                 }
             });
             
@@ -1232,7 +1385,8 @@
                 });
             } else {
                 // For multiple symbols, switch to price if on a single-symbol view
-                if (currentView === 'average' || currentView === 'volatility' || currentView === 'bollinger' || currentView === 'vwap') {
+                const pairOnlyViews = ['spreadz', 'beta', 'relstrength', 'cointegration', 'volratio'];
+                if (currentView === 'average' || currentView === 'volatility' || currentView === 'bollinger' || currentView === 'vwap' || (!isPair && pairOnlyViews.includes(currentView))) {
                     currentView = 'price';
                     // Clear any selected checkboxes
                     document.querySelectorAll('#average-dropdown input, #volatility-dropdown input').forEach(cb => cb.checked = false);
@@ -1587,7 +1741,12 @@
                         label: 'Correlation',
                         data: rollingCorr.map(r => ({ x: new Date(r.date), y: r.correlation })),
                         borderColor: '#f59e0b', borderWidth: 2, backgroundColor: 'transparent',
-                        fill: false, tension: 0.2, pointRadius: 0, pointHoverRadius: 4,
+                        fill: {
+                            target: 'origin',
+                            above: 'rgba(34, 197, 94, 0.10)',
+                            below: 'rgba(239, 68, 68, 0.10)'
+                        },
+                        tension: 0.2, pointRadius: 0, pointHoverRadius: 4,
                         pointHoverBackgroundColor: '#f59e0b', pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
                         segment: { borderColor: ctx => getCorrelationColor(ctx.p0.parsed.y) }
                     }]
@@ -1613,8 +1772,17 @@
                         },
                         y: {
                             min: -1, max: 1, position: 'right',
-                            grid: { color: '#1a1a1d', drawBorder: false },
-                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(1) }
+                            grid: {
+                                drawBorder: false,
+                                color: (ctx) => ctx.tick.value === 0 ? '#3f3f46' : '#1a1a1d',
+                                lineWidth: (ctx) => ctx.tick.value === 0 ? 1.6 : 1
+                            },
+                            ticks: {
+                                color: '#a1a1aa',
+                                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                stepSize: 0.5,
+                                callback: v => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
+                            }
                         }
                     }
                 }
@@ -1627,6 +1795,229 @@
                 <div class="legend-item"><span class="legend-dot" style="background: ${colorPalette[1].line}"></span>${getSymbolName(selectedSymbols[1])}</div>
                 <div class="legend-item" style="margin-left: auto;"><span style="color: ${corrColor}; font-weight: 500;">Overall: ${overallCorr.toFixed(3)}</span></div>
             `;
+        };
+
+        const createSpreadZChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+
+            if (selectedSymbols.length !== 2) {
+                renderPairNoData('Select exactly two symbols to view spread z-score.');
+                return;
+            }
+
+            const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
+            const windowSize = currentDays === 7 ? 24 : 48;
+            if (aligned.length < windowSize + 5) {
+                renderPairNoData('Need more overlapping points to compute spread z-score.');
+                return;
+            }
+
+            const y = aligned.map(d => Math.log(d.p1));
+            const x = aligned.map(d => Math.log(d.p2));
+            const { beta } = calculateOLS(y, x);
+            const spread = aligned.map((d, i) => ({ date: d.date, spread: y[i] - beta * x[i] }));
+            const zSeries = [];
+            for (let i = windowSize - 1; i < spread.length; i++) {
+                const window = spread.slice(i - windowSize + 1, i + 1).map(d => d.spread);
+                const mean = window.reduce((sum, v) => sum + v, 0) / window.length;
+                const variance = window.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / window.length;
+                const sd = Math.sqrt(variance);
+                const z = sd === 0 ? 0 : (spread[i].spread - mean) / sd;
+                zSeries.push({ x: new Date(spread[i].date), y: z });
+            }
+
+            document.getElementById('loading').style.display = 'none';
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        { label: 'Spread Z', data: zSeries, borderColor: '#f59e0b', borderWidth: 2, pointRadius: 0, tension: 0.15 },
+                        { label: '+2', data: zSeries.map(d => ({ x: d.x, y: 2 })), borderColor: '#ef4444', borderWidth: 1, pointRadius: 0, borderDash: [5, 5] },
+                        { label: '0', data: zSeries.map(d => ({ x: d.x, y: 0 })), borderColor: '#71717a', borderWidth: 1, pointRadius: 0 },
+                        { label: '-2', data: zSeries.map(d => ({ x: d.x, y: -2 })), borderColor: '#22c55e', borderWidth: 1, pointRadius: 0, borderDash: [5, 5] }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                        },
+                        y: {
+                            position: 'right',
+                            grid: { color: '#1a1a1d', drawBorder: false },
+                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}` }
+                        }
+                    }
+                }
+            });
+
+            const latest = zSeries[zSeries.length - 1]?.y ?? 0;
+            document.getElementById('chart-legend').innerHTML = `
+                <div class="legend-item"><span class="legend-dot" style="background: #f59e0b"></span>Spread Z-score</div>
+                <div class="legend-item" style="margin-left: auto;">β: ${beta.toFixed(3)} | Latest Z: ${latest.toFixed(2)}</div>
+            `;
+        };
+
+        const createRollingBetaChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+            if (selectedSymbols.length !== 2) {
+                renderPairNoData('Select exactly two symbols to view rolling beta.');
+                return;
+            }
+
+            const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
+            const betaSeries = calculateRollingBeta(aligned, 24);
+            if (betaSeries.length === 0) {
+                renderPairNoData('Need more overlapping points to compute rolling beta.');
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Rolling Beta',
+                        data: betaSeries.map(d => ({ x: new Date(d.date), y: d.beta })),
+                        borderColor: '#3b82f6', borderWidth: 2, pointRadius: 0, tension: 0.15
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
+                        y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(2) } }
+                    }
+                }
+            });
+            const latest = betaSeries[betaSeries.length - 1]?.beta ?? 0;
+            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #3b82f6"></span>24h rolling beta (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
+        };
+
+        const createRelativeStrengthChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+            if (selectedSymbols.length !== 2) {
+                renderPairNoData('Select exactly two symbols to view relative strength.');
+                return;
+            }
+
+            const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
+            if (aligned.length < 2) {
+                renderPairNoData('Need more overlapping points to compute relative strength.');
+                return;
+            }
+            const baseRatio = aligned[0].p1 / aligned[0].p2;
+            const series = aligned.map(d => ({ x: new Date(d.date), y: ((d.p1 / d.p2) / baseRatio) * 100 }));
+
+            document.getElementById('loading').style.display = 'none';
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        { label: 'Relative Strength', data: series, borderColor: '#10b981', borderWidth: 2, pointRadius: 0, tension: 0.15 },
+                        { label: 'Base', data: series.map(d => ({ x: d.x, y: 100 })), borderColor: '#71717a', borderWidth: 1, pointRadius: 0, borderDash: [5, 5] }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
+                        y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(1) } }
+                    }
+                }
+            });
+            const latest = series[series.length - 1]?.y ?? 100;
+            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #10b981"></span>${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])} normalized</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(2)}</div>`;
+        };
+
+        const createCointegrationScoreChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+            if (selectedSymbols.length !== 2) {
+                renderPairNoData('Select exactly two symbols to view cointegration score.');
+                return;
+            }
+
+            const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
+            const scoreSeries = calculateCointegrationScoreSeries(aligned, 120);
+            if (scoreSeries.length === 0) {
+                renderPairNoData('Need at least 120 overlapping points to estimate cointegration score.');
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Cointegration Score',
+                        data: scoreSeries.map(d => ({ x: new Date(d.date), y: d.score })),
+                        borderColor: '#8b5cf6', borderWidth: 2, pointRadius: 0, tension: 0.2,
+                        fill: { target: 'origin', above: 'rgba(139, 92, 246, 0.10)' }
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
+                        y: { min: 0, max: 1, position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(2) } }
+                    }
+                }
+            });
+            const latest = scoreSeries[scoreSeries.length - 1];
+            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #8b5cf6"></span>Cointegration score (higher is better)</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.score.toFixed(3)} | β: ${latest.beta.toFixed(3)}</div>`;
+        };
+
+        const createVolRatioChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chart) chart.destroy();
+            if (selectedSymbols.length !== 2) {
+                renderPairNoData('Select exactly two symbols to view volatility ratio.');
+                return;
+            }
+
+            const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
+            const ratioSeries = calculateRollingVolRatio(aligned, 24);
+            if (ratioSeries.length === 0) {
+                renderPairNoData('Need more overlapping points to compute volatility ratio.');
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'none';
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        { label: 'Vol Ratio', data: ratioSeries.map(d => ({ x: new Date(d.date), y: d.ratio })), borderColor: '#06b6d4', borderWidth: 2, pointRadius: 0, tension: 0.15 },
+                        { label: '1.0', data: ratioSeries.map(d => ({ x: new Date(d.date), y: 1 })), borderColor: '#71717a', borderWidth: 1, pointRadius: 0, borderDash: [5, 5] }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
+                        y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(2) } }
+                    }
+                }
+            });
+            const latest = ratioSeries[ratioSeries.length - 1]?.ratio ?? 0;
+            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #06b6d4"></span>24h vol ratio (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
         };
 
         const createCorrelationMatrix = () => {
