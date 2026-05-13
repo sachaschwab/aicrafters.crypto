@@ -1,6 +1,7 @@
 """Financial Modeling Prep API client for fetching crypto prices."""
 
 import requests
+from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
 from config import Config
 
@@ -97,6 +98,56 @@ class FMPClient:
             print(f"Failed to parse JSON response: {e}")
             return []
 
+    def get_daily_eod_full(self, symbol: str, years_back: int = 5) -> List[Dict[str, Any]]:
+        """
+        Fetch daily EOD price history and keep only the last N years.
+
+        Endpoint:
+          /historical-price-eod/full
+        """
+        url = f"{self.base_url}/historical-price-eod/full"
+        params = {"symbol": symbol, "apikey": self.api_key}
+        cutoff_date = datetime.utcnow().date() - timedelta(days=365 * years_back)
+
+        try:
+            response = requests.get(url, params=params, timeout=45)
+            response.raise_for_status()
+            data = response.json()
+
+            if not isinstance(data, list):
+                if isinstance(data, dict) and "error" in data:
+                    print(f"API Error: {data.get('error', 'Unknown error')}")
+                else:
+                    print(f"Unexpected response format: {type(data)}")
+                return []
+
+            filtered = []
+            for row in data:
+                date_raw = row.get("date")
+                if not date_raw:
+                    continue
+                # Accept both "YYYY-MM-DD" and "YYYY-MM-DD HH:MM:SS"
+                day = date_raw[:10]
+                try:
+                    d = datetime.strptime(day, "%Y-%m-%d").date()
+                except ValueError:
+                    continue
+                if d >= cutoff_date:
+                    filtered.append(row)
+
+            print(
+                f"Fetched {len(data)} EOD records for {symbol}, "
+                f"kept {len(filtered)} for last {years_back}y"
+            )
+            return filtered
+
+        except requests.exceptions.RequestException as e:
+            print(f"Request failed: {e}")
+            return []
+        except ValueError as e:
+            print(f"Failed to parse JSON response: {e}")
+            return []
+
 
 def fetch_btc_prices() -> List[Dict[str, Any]]:
     """Convenience function to fetch BTC/USD hourly prices."""
@@ -115,4 +166,3 @@ if __name__ == "__main__":
         print(f"  Low: ${prices[0]['low']:,.2f}")
         print(f"  Close: ${prices[0]['close']:,.2f}")
         print(f"  Volume: {prices[0]['volume']:,.2f}")
-

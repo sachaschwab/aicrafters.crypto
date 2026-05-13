@@ -74,6 +74,26 @@ def create_tables():
                     ON hourly_prices(date);
                 CREATE INDEX IF NOT EXISTS idx_hourly_prices_symbol_date 
                     ON hourly_prices(symbol, date);
+
+                -- Daily EOD prices (separate from hourly)
+                CREATE TABLE IF NOT EXISTS daily_prices (
+                    id SERIAL PRIMARY KEY,
+                    symbol VARCHAR(20) NOT NULL,
+                    date DATE NOT NULL,
+                    open DECIMAL(20, 8) NOT NULL,
+                    high DECIMAL(20, 8) NOT NULL,
+                    low DECIMAL(20, 8) NOT NULL,
+                    close DECIMAL(20, 8) NOT NULL,
+                    volume DECIMAL(30, 8),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(symbol, date)
+                );
+                CREATE INDEX IF NOT EXISTS idx_daily_prices_symbol
+                    ON daily_prices(symbol);
+                CREATE INDEX IF NOT EXISTS idx_daily_prices_date
+                    ON daily_prices(date);
+                CREATE INDEX IF NOT EXISTS idx_daily_prices_symbol_date
+                    ON daily_prices(symbol, date);
                     
                 -- Tracked symbols table
                 CREATE TABLE IF NOT EXISTS tracked_symbols (
@@ -155,6 +175,71 @@ def insert_prices(symbol: str, prices: List[Dict[str, Any]]) -> int:
         conn.close()
     
     return inserted
+
+
+def insert_daily_prices(symbol: str, prices: List[Dict[str, Any]]) -> int:
+    """
+    Insert daily EOD price data into daily_prices.
+    Accepts rows where date is either YYYY-MM-DD or YYYY-MM-DD HH:MM:SS.
+    """
+    if not prices:
+        return 0
+
+    conn = psycopg2.connect(**Config.get_db_params())
+    inserted = 0
+
+    try:
+        with conn.cursor() as cur:
+            values = []
+            for price in prices:
+                raw_date = (price.get("date") or "")[:10]
+                if not raw_date:
+                    continue
+                d = datetime.strptime(raw_date, "%Y-%m-%d").date()
+                values.append((
+                    symbol,
+                    d,
+                    price["open"],
+                    price["high"],
+                    price["low"],
+                    price["close"],
+                    price.get("volume"),
+                ))
+
+            if not values:
+                return 0
+
+            query = """
+                INSERT INTO daily_prices (symbol, date, open, high, low, close, volume)
+                VALUES %s
+                ON CONFLICT (symbol, date) DO UPDATE SET
+                    open = EXCLUDED.open,
+                    high = EXCLUDED.high,
+                    low = EXCLUDED.low,
+                    close = EXCLUDED.close,
+                    volume = EXCLUDED.volume
+            """
+            execute_values(cur, query, values)
+            inserted = cur.rowcount
+            conn.commit()
+    finally:
+        conn.close()
+
+    return inserted
+
+
+def get_daily_max_date(symbol: str):
+    """Get latest daily_prices date for a symbol, or None."""
+    conn = psycopg2.connect(**Config.get_db_params())
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT MAX(date) FROM daily_prices WHERE symbol = %s
+            """, (symbol,))
+            row = cur.fetchone()
+            return row[0] if row else None
+    finally:
+        conn.close()
 
 
 def get_latest_price(symbol: str) -> Optional[Dict[str, Any]]:
@@ -334,28 +419,41 @@ def get_all_symbols_with_prices() -> List[str]:
 
 
 def seed_default_symbols():
-    """Seed the default symbols if none exist."""
+    """Ensure default symbols exist and are active."""
     conn = psycopg2.connect(**Config.get_db_params())
     
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) FROM tracked_symbols")
-            count = cur.fetchone()[0]
-            
-            if count == 0:
-                # Add default symbols
-                default_symbols = [
-                    ("BTCUSD", "Bitcoin"),
-                    ("ETHUSD", "Ethereum"),
-                ]
-                for symbol, name in default_symbols:
-                    cur.execute("""
-                        INSERT INTO tracked_symbols (symbol, name)
-                        VALUES (%s, %s)
-                        ON CONFLICT (symbol) DO NOTHING
-                    """, (symbol, name))
-                conn.commit()
-                print(f"Seeded {len(default_symbols)} default symbols.")
+            # Top set curated from supported FMP symbols.
+            # (Availability verified against /historical-chart/1hour.)
+            default_symbols = [
+                ("BTCUSD", "Bitcoin"),
+                ("ETHUSD", "Ethereum"),
+                ("ADAUSD", "Cardano"),
+                ("SOLUSD", "Solana"),
+                ("USDTUSD", "Tether"),
+                ("XRPUSD", "XRP"),
+                ("BNBUSD", "BNB"),
+                ("USDCUSD", "USDC"),
+                ("TRXUSD", "TRON"),
+                ("DOGEUSD", "Dogecoin"),
+                ("WBTUSD", "WhiteBIT Coin"),
+                ("HYPEUSD", "Hyperliquid"),
+            ]
+
+            inserted_or_updated = 0
+            for symbol, name in default_symbols:
+                cur.execute("""
+                    INSERT INTO tracked_symbols (symbol, name, is_active)
+                    VALUES (%s, %s, TRUE)
+                    ON CONFLICT (symbol) DO UPDATE SET
+                        name = COALESCE(EXCLUDED.name, tracked_symbols.name),
+                        is_active = TRUE
+                """, (symbol, name))
+                inserted_or_updated += 1
+
+            conn.commit()
+            print(f"Ensured {inserted_or_updated} default symbols are present/active.")
     finally:
         conn.close()
 
@@ -539,4 +637,3 @@ def update_index_fetched(symbol: str):
 
 if __name__ == "__main__":
     setup_database()
-

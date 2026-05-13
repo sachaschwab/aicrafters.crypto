@@ -96,15 +96,26 @@ def admin_logout():
 def get_prices(symbol="BTCUSD"):
     """Get price data for the chart."""
     symbol = symbol.upper()
+    interval = request.args.get("interval", "hourly").strip().lower()
+    if interval not in ("hourly", "daily"):
+        interval = "hourly"
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute("""
-                SELECT date, open, high, low, close, volume
-                FROM hourly_prices
-                WHERE symbol = %s
-                ORDER BY date ASC
-            """, (symbol,))
+            if interval == "daily":
+                cur.execute("""
+                    SELECT date, open, high, low, close, volume
+                    FROM daily_prices
+                    WHERE symbol = %s
+                    ORDER BY date ASC
+                """, (symbol,))
+            else:
+                cur.execute("""
+                    SELECT date, open, high, low, close, volume
+                    FROM hourly_prices
+                    WHERE symbol = %s
+                    ORDER BY date ASC
+                """, (symbol,))
             rows = cur.fetchall()
             
             prices = [{
@@ -270,20 +281,40 @@ def get_index_prices(symbol):
     try:
         with conn.cursor() as cur:
             days = request.args.get("days", 0, type=int)
-            if days > 0:
-                cur.execute("""
-                    SELECT date, open, high, low, close, volume
-                    FROM hourly_prices
-                    WHERE symbol = %s AND date >= NOW() - INTERVAL '1 day' * %s
-                    ORDER BY date ASC
-                """, (symbol, days))
+            interval = request.args.get("interval", "hourly").strip().lower()
+            if interval not in ("hourly", "daily"):
+                interval = "hourly"
+
+            if interval == "daily":
+                if days > 0:
+                    cur.execute("""
+                        SELECT date, open, high, low, close, volume
+                        FROM daily_prices
+                        WHERE symbol = %s AND date >= (CURRENT_DATE - (%s || ' days')::interval)
+                        ORDER BY date ASC
+                    """, (symbol, days))
+                else:
+                    cur.execute("""
+                        SELECT date, open, high, low, close, volume
+                        FROM daily_prices
+                        WHERE symbol = %s
+                        ORDER BY date ASC
+                    """, (symbol,))
             else:
-                cur.execute("""
-                    SELECT date, open, high, low, close, volume
-                    FROM hourly_prices
-                    WHERE symbol = %s
-                    ORDER BY date ASC
-                """, (symbol,))
+                if days > 0:
+                    cur.execute("""
+                        SELECT date, open, high, low, close, volume
+                        FROM hourly_prices
+                        WHERE symbol = %s AND date >= NOW() - INTERVAL '1 day' * %s
+                        ORDER BY date ASC
+                    """, (symbol, days))
+                else:
+                    cur.execute("""
+                        SELECT date, open, high, low, close, volume
+                        FROM hourly_prices
+                        WHERE symbol = %s
+                        ORDER BY date ASC
+                    """, (symbol,))
             rows = cur.fetchall()
             prices = [{
                 "date": row[0].isoformat(),

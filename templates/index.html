@@ -32,6 +32,7 @@
             color: var(--text-primary);
             min-height: 100vh;
             overflow-x: hidden;
+            overflow-y: hidden;
         }
 
         .noise {
@@ -40,11 +41,17 @@
             background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
         }
 
-        .container { max-width: 1400px; margin: 0 auto; padding: 3rem 2rem; }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 1.25rem 1.5rem;
+            height: 100vh;
+            overflow: hidden;
+        }
 
         header {
             display: flex; align-items: center; justify-content: space-between;
-            margin-bottom: 3rem; animation: fadeIn 0.8s ease-out;
+            margin-bottom: 1rem; animation: fadeIn 0.8s ease-out;
         }
 
         .header-left { display: flex; align-items: baseline; gap: 1rem; }
@@ -84,6 +91,24 @@
             display: flex; gap: 0.25rem;
             animation: fadeIn 0.8s ease-out 0.05s backwards;
             flex-direction: column;
+            max-height: none;
+            height: 100%;
+            overflow-y: scroll;
+            padding-right: 0.15rem;
+            scrollbar-width: thin;
+            scrollbar-color: #5b5b69 #16161b;
+        }
+        .symbol-tabs::-webkit-scrollbar {
+            width: 9px;
+        }
+        .symbol-tabs::-webkit-scrollbar-track {
+            background: #16161b;
+            border-radius: 8px;
+        }
+        .symbol-tabs::-webkit-scrollbar-thumb {
+            background: #5b5b69;
+            border-radius: 8px;
+            border: 2px solid #16161b;
         }
 
         .symbol-tab {
@@ -105,29 +130,53 @@
             font-size: 0.6rem; color: var(--text-dim);
             text-transform: uppercase; letter-spacing: 0.1em; margin-top: 1rem;
         }
+        .picker-guidance {
+            font-size: 0.58rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 0.09em;
+            line-height: 1.35;
+            margin-bottom: 0.45rem;
+        }
 
         /* ===== PAGE LAYOUT ===== */
         .page-layout {
             display: flex;
             align-items: flex-start;
             gap: 1.5rem;
+            height: calc(100vh - 110px);
         }
 
         .main-content {
             flex: 1;
             min-width: 0;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
         }
 
         .sidebar-right {
             width: 160px;
             flex-shrink: 0;
-            position: sticky;
-            top: 2rem;
+            position: relative;
+            top: 0;
             background: var(--bg-card);
             border: 1px solid var(--border);
             padding: 1rem;
             animation: fadeIn 0.8s ease-out 0.05s backwards;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
         }
+
+        .picker-section {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+        .picker-section--crypto { flex: 2; }
+        .picker-section--index { flex: 1; }
 
         .sidebar-label {
             font-size: 0.6rem;
@@ -146,7 +195,7 @@
         .stats-grid {
             display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
             gap: 1px; background: var(--border); border: 1px solid var(--border);
-            margin-bottom: 3rem; animation: fadeIn 0.8s ease-out 0.1s backwards;
+            margin-bottom: 1rem; animation: fadeIn 0.8s ease-out 0.1s backwards;
         }
 
         .stat-card {
@@ -166,16 +215,29 @@
 
         .chart-container {
             background: var(--bg-card); border: 1px solid var(--border);
-            padding: 2rem; position: relative;
+            padding: 1.25rem; position: relative;
             animation: fadeIn 0.8s ease-out 0.2s backwards;
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
         }
 
         .chart-header {
-            display: flex; justify-content: space-between; align-items: center;
-            margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: flex-start;
+            margin-bottom: 1.5rem;
+            gap: 0.75rem;
         }
 
-        .chart-title-area { display: flex; align-items: center; gap: 1.5rem; }
+        .chart-title-area {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+        }
 
         .chart-title {
             font-family: 'Instrument Serif', serif; font-size: 1.25rem;
@@ -260,7 +322,14 @@
             letter-spacing: 0.05em;
         }
 
-        .time-filters { display: flex; gap: 0.25rem; }
+        .time-filters {
+            display: flex;
+            gap: 0.25rem;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: flex-start;
+        }
+        .range-filters { display: flex; gap: 0.25rem; align-items: center; flex-wrap: wrap; }
 
         .time-btn {
             background: transparent; border: 1px solid var(--border);
@@ -272,7 +341,7 @@
         .time-btn:hover { border-color: var(--text-muted); color: var(--text-muted); }
         .time-btn.active { background: var(--accent-glow); border-color: var(--accent); color: var(--accent); }
 
-        .chart-wrap { height: 560px; position: relative; }
+        .chart-wrap { height: auto; flex: 1; min-height: 320px; position: relative; }
 
         .loading {
             position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -408,7 +477,9 @@
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
         @media (max-width: 768px) {
+            body { overflow-y: auto; }
             .container { padding: 1.5rem 1rem; }
+            .container { height: auto; overflow: visible; }
             header { flex-direction: column; gap: 1rem; align-items: flex-start; }
             .logo { font-size: 1.75rem; }
             .stats-grid { grid-template-columns: repeat(2, 1fr); }
@@ -416,7 +487,10 @@
             .chart-header { flex-direction: column; align-items: flex-start; }
             .chart-title-area { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
             .page-layout { flex-direction: column-reverse; }
+            .page-layout { height: auto; }
             .sidebar-right { width: 100%; position: static; }
+            .main-content { height: auto; display: block; }
+            .chart-container { min-height: unset; display: block; }
             .symbol-tabs { flex-direction: row; flex-wrap: wrap; }
             .symbol-tab { width: auto; }
             .hint-text { display: none; }
@@ -444,7 +518,7 @@
         <header>
             <div class="header-left">
                 <h1 class="logo" id="logo">Crypto<span>.</span></h1>
-                <span class="subtitle">hourly price timeline</span>
+                <span class="subtitle" id="subtitle">hourly price timeline</span>
             </div>
             <div class="header-right">
                 <span class="company-logo">AI Crafters</span>
@@ -478,7 +552,7 @@
             <div class="stat-card">
                 <div class="stat-label">Data Points</div>
                 <div class="stat-value" id="records">—</div>
-                <div class="stat-sub">hourly candles</div>
+                <div class="stat-sub" id="granularity-label">hourly candles</div>
             </div>
         </div>
 
@@ -548,10 +622,10 @@
                     </div>
                     <span class="view-note" id="view-note"></span>
                 </div>
-                <div class="time-filters">
-                    <button class="time-btn" data-days="7">7D</button>
-                    <button class="time-btn" data-days="30">30D</button>
-                    <button class="time-btn active" data-days="0">ALL</button>
+                <div class="time-filters" id="time-filters">
+                    <button class="time-btn interval-btn active" data-interval="hourly">HOURLY</button>
+                    <button class="time-btn interval-btn" data-interval="daily">DAILY</button>
+                    <div class="range-filters" id="range-filters"></div>
                 </div>
             </div>
             <div class="chart-wrap">
@@ -566,12 +640,17 @@
         </div><!-- /.main-content -->
 
         <aside class="sidebar-right">
-            <div class="sidebar-label">Crypto Currencies</div>
-            <div class="symbol-tabs" id="symbol-tabs">
-                <span class="hint-text">click multiple to compare</span>
+            <div class="picker-section picker-section--crypto">
+                <div class="picker-guidance">PICK ONE OR TWO CRYPTO CURRENCIES TO COMPARE, OR ONE CRYPTO CURRENCY AND ONE INDEX</div>
+                <div class="sidebar-label">Crypto Currencies</div>
+                <div class="symbol-tabs" id="symbol-tabs">
+                    <span class="hint-text">click multiple to compare</span>
+                </div>
             </div>
-            <div class="sidebar-label sidebar-label--section">Indexes</div>
-            <div class="symbol-tabs" id="index-tabs"></div>
+            <div class="picker-section picker-section--index">
+                <div class="sidebar-label sidebar-label--section">Indexes</div>
+                <div class="symbol-tabs" id="index-tabs"></div>
+            </div>
         </aside>
 
         </div><!-- /.page-layout -->
@@ -583,6 +662,8 @@
         let selectedSymbols = [];
         let symbols = [];
         let currentDays = 0;
+        let currentRange = '1M';
+        let currentInterval = 'hourly';
         let currentView = 'price'; // 'price', 'pctdiff', 'logret', or 'correlation'
 
         // Index comparison state
@@ -608,7 +689,209 @@
         const symbolNames = {
             'BTCUSD': 'Bitcoin', 'ETHUSD': 'Ethereum', 'SOLUSD': 'Solana',
             'XRPUSD': 'Ripple', 'ADAUSD': 'Cardano', 'DOGEUSD': 'Dogecoin',
+            'USDTUSD': 'Tether', 'BNBUSD': 'BNB', 'USDCUSD': 'USDC',
+            'TRXUSD': 'TRON', 'WBTUSD': 'WhiteBIT Coin', 'HYPEUSD': 'Hyperliquid',
         };
+
+        const getPointsPerDay = () => currentInterval === 'daily' ? 1 : 24;
+        const RANGE_DAY_MAP = {
+            '1D': 1,
+            '1W': 7,
+            '1M': 30,
+            '3M': 90,
+            '6M': 180,
+            '2Y': 730,
+            '3Y': 1095,
+            'ALL': 0,
+            'YTD': -1
+        };
+
+        const getRangeOptions = () => (
+            currentInterval === 'hourly'
+                ? ['1D', '1W', '1M', '3M', '6M', 'YTD', 'ALL']
+                : ['1W', '1M', '3M', '6M', 'YTD', '2Y', '3Y', 'ALL']
+        );
+        const getDefaultRangeForInterval = () => (
+            currentInterval === 'hourly' ? '1M' : 'YTD'
+        );
+
+        const setCurrentRange = (range) => {
+            currentRange = range;
+            currentDays = RANGE_DAY_MAP[range] ?? 0;
+        };
+
+        // Global crosshair: draw guide lines at hovered x/y positions.
+        Chart.register({
+            id: 'cursorVerticalLine',
+            afterDatasetsDraw(chartInstance) {
+                const active = chartInstance?.tooltip?.getActiveElements?.() || [];
+                if (!active.length) return;
+
+                const { ctx, chartArea } = chartInstance;
+                const x = active[0].element.x;
+                const y = active[0].element.y;
+                if (!chartArea || x < chartArea.left || x > chartArea.right) return;
+
+                ctx.save();
+
+                // Vertical line
+                ctx.beginPath();
+                ctx.moveTo(x, chartArea.top);
+                ctx.lineTo(x, chartArea.bottom);
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = 'rgba(161, 161, 170, 0.45)';
+                ctx.setLineDash([4, 4]);
+                ctx.stroke();
+
+                // Horizontal line
+                if (Number.isFinite(y) && y >= chartArea.top && y <= chartArea.bottom) {
+                    ctx.beginPath();
+                    ctx.moveTo(chartArea.left, y);
+                    ctx.lineTo(chartArea.right, y);
+                    ctx.lineWidth = 1;
+                    ctx.strokeStyle = 'rgba(161, 161, 170, 0.35)';
+                    ctx.setLineDash([4, 4]);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        });
+
+        // Stable tooltip positioner: keep tooltip out of the way of the hovered point
+        // and reduce jumpiness by pinning Y near the top of the plot area.
+        if (Chart.Tooltip && Chart.Tooltip.positioners) {
+            Chart.Tooltip.positioners.stableCursor = function(elements, eventPosition) {
+                const chartArea = this.chart?.chartArea;
+                if (!chartArea) return false;
+
+                const x = eventPosition?.x ?? chartArea.left;
+                const pad = 16;
+                const tooltipWidth = this.width || 220;
+                const placeRight = x < (chartArea.left + chartArea.right) / 2;
+                const safeX = placeRight
+                    ? Math.min(chartArea.right - tooltipWidth - pad, x + 20)
+                    : Math.max(chartArea.left + pad, x - tooltipWidth - 20);
+
+                return {
+                    x: safeX,
+                    y: chartArea.top + pad,
+                    xAlign: placeRight ? 'left' : 'right',
+                    yAlign: 'top'
+                };
+            };
+        }
+
+        // Global interaction/tooltip defaults for smoother hover behavior on all charts.
+        Chart.defaults.interaction = { mode: 'index', intersect: false, axis: 'x' };
+        Chart.defaults.plugins.tooltip.position = 'stableCursor';
+        Chart.defaults.plugins.tooltip.animation = false;
+
+        // Global x-range selection zoom:
+        // click once to set start, move cursor to preview band, click again to zoom.
+        // Alt+click resets x zoom to full range.
+        Chart.register({
+            id: 'xRangeSelectionZoom',
+            afterInit(chartInstance) {
+                chartInstance.$xRangeSelection = {
+                    selecting: false,
+                    startPx: null,
+                    endPx: null,
+                    startVal: null,
+                    endVal: null,
+                    originalMin: null,
+                    originalMax: null
+                };
+            },
+            afterEvent(chartInstance, args) {
+                const state = chartInstance.$xRangeSelection;
+                const xScale = chartInstance.scales?.x;
+                const chartArea = chartInstance.chartArea;
+                if (!state || !xScale || !chartArea) return;
+
+                const evt = args?.event;
+                if (!evt) return;
+                const { type, x, y, native } = evt;
+                const inArea = x >= chartArea.left && x <= chartArea.right && y >= chartArea.top && y <= chartArea.bottom;
+
+                if (type === 'mousemove' && state.selecting) {
+                    state.endPx = Math.max(chartArea.left, Math.min(chartArea.right, x));
+                    state.endVal = xScale.getValueForPixel(state.endPx);
+                    chartInstance.draw();
+                    return;
+                }
+
+                if (type !== 'click' || !inArea) return;
+
+                if (native?.altKey) {
+                    state.selecting = false;
+                    state.startPx = null;
+                    state.endPx = null;
+                    state.startVal = null;
+                    state.endVal = null;
+                    if (state.originalMin !== null && state.originalMax !== null) {
+                        xScale.options.min = state.originalMin;
+                        xScale.options.max = state.originalMax;
+                        chartInstance.update('none');
+                    } else {
+                        chartInstance.draw();
+                    }
+                    return;
+                }
+
+                if (!state.selecting) {
+                    state.selecting = true;
+                    state.startPx = x;
+                    state.endPx = x;
+                    state.startVal = xScale.getValueForPixel(x);
+                    state.endVal = state.startVal;
+
+                    if (state.originalMin === null && state.originalMax === null) {
+                        state.originalMin = xScale.min;
+                        state.originalMax = xScale.max;
+                    }
+                    chartInstance.draw();
+                    return;
+                }
+
+                state.endPx = x;
+                state.endVal = xScale.getValueForPixel(x);
+
+                const minVal = Math.min(state.startVal, state.endVal);
+                const maxVal = Math.max(state.startVal, state.endVal);
+                const spanPx = Math.abs(state.endPx - state.startPx);
+
+                state.selecting = false;
+                if (spanPx < 8 || !Number.isFinite(minVal) || !Number.isFinite(maxVal) || minVal === maxVal) {
+                    chartInstance.draw();
+                    return;
+                }
+
+                xScale.options.min = minVal;
+                xScale.options.max = maxVal;
+                chartInstance.update('none');
+            },
+            beforeDatasetsDraw(chartInstance) {
+                const state = chartInstance.$xRangeSelection;
+                const chartArea = chartInstance.chartArea;
+                if (!state?.selecting || !chartArea || state.startPx === null || state.endPx === null) return;
+
+                const left = Math.max(chartArea.left, Math.min(state.startPx, state.endPx));
+                const right = Math.min(chartArea.right, Math.max(state.startPx, state.endPx));
+                const width = right - left;
+                if (width <= 0) return;
+
+                const { ctx } = chartInstance;
+                ctx.save();
+                ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+                ctx.fillRect(left, chartArea.top, width, chartArea.bottom - chartArea.top);
+                ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 4]);
+                ctx.strokeRect(left, chartArea.top, width, chartArea.bottom - chartArea.top);
+                ctx.restore();
+            }
+        });
 
         // ===== CALCULATIONS =====
         
@@ -642,7 +925,7 @@
 
         // Calculate moving average of volatility
         const calculateMovingAverage = (volatilityData, windowDays) => {
-            const windowSize = windowDays * 24; // Convert days to hours
+            const windowSize = windowDays * getPointsPerDay();
             const result = [];
             
             for (let i = windowSize - 1; i < volatilityData.length; i++) {
@@ -719,7 +1002,7 @@
 
         // Calculate Simple Moving Average for prices
         const calculatePriceMovingAverage = (prices, windowDays) => {
-            const windowSize = windowDays * 24; // Convert days to hours
+            const windowSize = windowDays * getPointsPerDay();
             const result = [];
             
             for (let i = windowSize - 1; i < prices.length; i++) {
@@ -730,12 +1013,12 @@
             return result;
         };
 
-        // Calculate daily log returns from hourly data: ln(P_t / P_{t-24h})
+        // Calculate daily log returns: ln(P_t / P_{t-1day equivalent sample})
         const calculateLogReturns = (prices) => {
             const returns = [];
-            const hoursPerDay = 24;
-            for (let i = hoursPerDay; i < prices.length; i += hoursPerDay) {
-                const logRet = Math.log(prices[i].close / prices[i - hoursPerDay].close);
+            const step = getPointsPerDay();
+            for (let i = step; i < prices.length; i += step) {
+                const logRet = Math.log(prices[i].close / prices[i - step].close);
                 returns.push({ date: prices[i].date, return: logRet });
             }
             return returns;
@@ -955,9 +1238,48 @@
 
         const filterPrices = (prices, days) => {
             if (days === 0) return prices;
+            if (days === -1) {
+                const now = new Date();
+                const ytdStart = new Date(now.getFullYear(), 0, 1);
+                return prices.filter(p => new Date(p.date) >= ytdStart);
+            }
             const cutoff = new Date();
             cutoff.setDate(cutoff.getDate() - days);
             return prices.filter(p => new Date(p.date) >= cutoff);
+        };
+
+        const renderRangeButtons = () => {
+            const container = document.getElementById('range-filters');
+            if (!container) return;
+            const options = getRangeOptions();
+            if (!options.includes(currentRange)) {
+                setCurrentRange(getDefaultRangeForInterval());
+            }
+            container.innerHTML = options.map(range => `
+                <button class="time-btn range-btn ${range === currentRange ? 'active' : ''}" data-range="${range}">
+                    ${range}
+                </button>
+            `).join('');
+
+            container.querySelectorAll('.range-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    setCurrentRange(btn.dataset.range);
+                    renderRangeButtons();
+                    updateAverageOptions();
+                    updateChartView();
+                });
+            });
+        };
+
+        const syncSidebarWithChart = () => {
+            const mainContent = document.querySelector('.main-content');
+            const chartContainer = document.querySelector('.chart-container');
+            const sidebar = document.querySelector('.sidebar-right');
+            if (!mainContent || !chartContainer || !sidebar) return;
+
+            const topOffset = chartContainer.offsetTop - mainContent.offsetTop;
+            sidebar.style.marginTop = `${Math.max(0, topOffset)}px`;
+            sidebar.style.height = `${chartContainer.offsetHeight}px`;
         };
 
         // ===== VIEW MANAGEMENT =====
@@ -1029,7 +1351,7 @@
                 createPriceChart();
             } else if (currentView === 'pctdiff') {
                 // Percent difference view - all symbols on same scale
-                chartTitle.textContent = 'Hourly % Change';
+                chartTitle.textContent = currentInterval === 'daily' ? 'Daily % Change' : 'Hourly % Change';
                 createPctDiffChart();
             } else if (currentView === 'logret') {
                 // Log returns view - all symbols on same scale
@@ -1040,7 +1362,7 @@
                 legendEl.innerHTML = '';
                 
                 if (selectedSymbols.length === 2) {
-                    chartTitle.textContent = 'Rolling Correlation (24h window)';
+                    chartTitle.textContent = currentInterval === 'daily' ? 'Rolling Correlation (14d window)' : 'Rolling Correlation (24h window)';
                     createCorrelationChart();
                 } else {
                     chartTitle.textContent = 'Correlation Matrix';
@@ -1053,7 +1375,7 @@
                 viewNote.textContent = 'Pair metric: values beyond +/-2 may indicate mean-reversion extremes.';
                 createSpreadZChart();
             } else if (currentView === 'beta') {
-                chartTitle.textContent = 'Rolling Beta (24h)';
+                chartTitle.textContent = currentInterval === 'daily' ? 'Rolling Beta (14d)' : 'Rolling Beta (24h)';
                 viewNote.textContent = 'Pair metric: beta estimates hedge ratio sensitivity of first symbol vs second.';
                 createRollingBetaChart();
             } else if (currentView === 'relstrength') {
@@ -1065,7 +1387,7 @@
                 viewNote.textContent = 'Heuristic score (0-1): higher values suggest more mean-reverting spread behavior.';
                 createCointegrationScoreChart();
             } else if (currentView === 'volratio') {
-                chartTitle.textContent = 'Volatility Ratio (24h)';
+                chartTitle.textContent = currentInterval === 'daily' ? 'Volatility Ratio (14d)' : 'Volatility Ratio (24h)';
                 viewNote.textContent = 'Pair metric: above 1 means the first symbol is currently more volatile.';
                 createVolRatioChart();
             } else if (currentView === 'volatility') {
@@ -1092,6 +1414,8 @@
                     createPriceChart();
                 }
             }
+
+            requestAnimationFrame(syncSidebarWithChart);
         };
 
         // ===== DATA LOADING =====
@@ -1118,7 +1442,7 @@
             await Promise.all(selectedSymbols.map(async (symbol) => {
                 if (!pricesCache[symbol]) {
                     try {
-                        const res = await fetch(`/api/prices/${symbol}`);
+                        const res = await fetch(`/api/prices/${symbol}?interval=${currentInterval}`);
                         pricesCache[symbol] = await res.json();
                     } catch (err) {
                         console.error(`Failed to load prices for ${symbol}:`, err);
@@ -1158,7 +1482,7 @@
                     </button>
                 `;
             }).join('');
-            container.innerHTML = tabs + '<span class="hint-text">click multiple to compare</span>';
+            container.innerHTML = tabs;
         };
 
         const renderIndexButtons = () => {
@@ -1214,7 +1538,7 @@
                 if (!indexPricesCache[symbol]) {
                     document.getElementById('loading').style.display = 'block';
                     try {
-                        const res = await fetch(`/api/indexes/${encodeURIComponent(symbol)}/prices`);
+                        const res = await fetch(`/api/indexes/${encodeURIComponent(symbol)}/prices?interval=${currentInterval}`);
                         indexPricesCache[symbol] = await res.json();
                     } catch (err) {
                         console.error('Failed to load index prices:', err);
@@ -1237,6 +1561,25 @@
             } catch (err) {
                 console.error('Failed to load indexes:', err);
             }
+        };
+
+        const reloadSelectedSeries = async () => {
+            pricesCache = {};
+            indexPricesCache = {};
+            document.getElementById('subtitle').textContent = `${currentInterval} price timeline`;
+            document.getElementById('granularity-label').textContent = `${currentInterval} candles`;
+            document.getElementById('loading').style.display = 'block';
+            await loadAllSelectedPrices();
+            await Promise.all(selectedIndexes.map(async (symbol) => {
+                try {
+                    const res = await fetch(`/api/indexes/${encodeURIComponent(symbol)}/prices?interval=${currentInterval}`);
+                    indexPricesCache[symbol] = await res.json();
+                } catch (err) {
+                    console.error('Failed to reload index prices:', err);
+                    indexPricesCache[symbol] = [];
+                }
+            }));
+            updateDisplay();
         };
 
         // ===== TOAST NOTIFICATION =====
@@ -1499,7 +1842,7 @@
                     type: 'time',
                     time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                     grid: { color: '#1a1a1d', drawBorder: false },
-                    ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                    ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
                 }
             };
 
@@ -1515,7 +1858,7 @@
             } else {
                 scales.y = {
                     position: 'right', grid: { color: '#1a1a1d', drawBorder: false },
-                    ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => formatPrice(v) }
+                    ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => formatPrice(v) }
                 };
             }
 
@@ -1527,7 +1870,7 @@
                     plugins: {
                         legend: { display: false },
                         tooltip: {
-                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            backgroundColor: '#1a1a1d', titleColor: '#d4d4d8', bodyColor: '#f5f5f5',
                             borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
                             titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
                             bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
@@ -1590,7 +1933,7 @@
                     plugins: {
                         legend: { display: false },
                         tooltip: {
-                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            backgroundColor: '#1a1a1d', titleColor: '#d4d4d8', bodyColor: '#f5f5f5',
                             borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
                             titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
                             bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
@@ -1609,13 +1952,13 @@
                             type: 'time',
                             time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                             grid: { color: '#1a1a1d', drawBorder: false },
-                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                            ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
                         },
                         y: {
                             position: 'right',
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 callback: v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`
                             }
@@ -1673,7 +2016,7 @@
                     plugins: {
                         legend: { display: false },
                         tooltip: {
-                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            backgroundColor: '#1a1a1d', titleColor: '#d4d4d8', bodyColor: '#f5f5f5',
                             borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
                             titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
                             bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
@@ -1692,13 +2035,13 @@
                             type: 'time',
                             time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                             grid: { color: '#1a1a1d', drawBorder: false },
-                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                            ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
                         },
                         y: {
                             position: 'right',
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 callback: v => `${v >= 0 ? '+' : ''}${v.toFixed(3)}`
                             }
@@ -1717,7 +2060,7 @@
             const prices1 = filterPrices(pricesCache[selectedSymbols[0]] || [], currentDays);
             const prices2 = filterPrices(pricesCache[selectedSymbols[1]] || [], currentDays);
             
-            const windowSize = currentDays === 1 ? 6 : 24;
+            const windowSize = currentInterval === 'daily' ? 14 : 24;
             const rollingCorr = calculateRollingCorrelation(prices1, prices2, windowSize);
             
             if (rollingCorr.length === 0) {
@@ -1757,7 +2100,7 @@
                     plugins: {
                         legend: { display: false },
                         tooltip: {
-                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            backgroundColor: '#1a1a1d', titleColor: '#d4d4d8', bodyColor: '#f5f5f5',
                             borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: false,
                             titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
                             bodyFont: { family: "'JetBrains Mono', monospace", size: 14, weight: 500 },
@@ -1768,7 +2111,7 @@
                         x: {
                             type: 'time', time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                             grid: { color: '#1a1a1d', drawBorder: false },
-                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                            ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
                         },
                         y: {
                             min: -1, max: 1, position: 'right',
@@ -1778,7 +2121,7 @@
                                 lineWidth: (ctx) => ctx.tick.value === 0 ? 1.6 : 1
                             },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 stepSize: 0.5,
                                 callback: v => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
@@ -1807,7 +2150,7 @@
             }
 
             const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
-            const windowSize = currentDays === 7 ? 24 : 48;
+            const windowSize = currentInterval === 'daily' ? (currentDays === 7 ? 7 : 14) : (currentDays === 7 ? 24 : 48);
             if (aligned.length < windowSize + 5) {
                 renderPairNoData('Need more overlapping points to compute spread z-score.');
                 return;
@@ -1846,12 +2189,12 @@
                         x: {
                             type: 'time',
                             grid: { color: '#1a1a1d', drawBorder: false },
-                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                            ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
                         },
                         y: {
                             position: 'right',
                             grid: { color: '#1a1a1d', drawBorder: false },
-                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}` }
+                            ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}` }
                         }
                     }
                 }
@@ -1873,7 +2216,7 @@
             }
 
             const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
-            const betaSeries = calculateRollingBeta(aligned, 24);
+            const betaSeries = calculateRollingBeta(aligned, currentInterval === 'daily' ? 14 : 24);
             if (betaSeries.length === 0) {
                 renderPairNoData('Need more overlapping points to compute rolling beta.');
                 return;
@@ -1894,13 +2237,13 @@
                     interaction: { intersect: false, mode: 'index' },
                     plugins: { legend: { display: false } },
                     scales: {
-                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
-                        y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(2) } }
+                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
+                        y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(2) } }
                     }
                 }
             });
             const latest = betaSeries[betaSeries.length - 1]?.beta ?? 0;
-            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #3b82f6"></span>24h rolling beta (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
+            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #3b82f6"></span>${currentInterval === 'daily' ? '14d' : '24h'} rolling beta (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
         };
 
         const createRelativeStrengthChart = () => {
@@ -1933,8 +2276,8 @@
                     interaction: { intersect: false, mode: 'index' },
                     plugins: { legend: { display: false } },
                     scales: {
-                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
-                        y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(1) } }
+                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
+                        y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(1) } }
                     }
                 }
             });
@@ -1973,8 +2316,8 @@
                     interaction: { intersect: false, mode: 'index' },
                     plugins: { legend: { display: false } },
                     scales: {
-                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
-                        y: { min: 0, max: 1, position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(2) } }
+                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
+                        y: { min: 0, max: 1, position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(2) } }
                     }
                 }
             });
@@ -1991,7 +2334,7 @@
             }
 
             const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
-            const ratioSeries = calculateRollingVolRatio(aligned, 24);
+            const ratioSeries = calculateRollingVolRatio(aligned, currentInterval === 'daily' ? 14 : 24);
             if (ratioSeries.length === 0) {
                 renderPairNoData('Need more overlapping points to compute volatility ratio.');
                 return;
@@ -2011,13 +2354,13 @@
                     interaction: { intersect: false, mode: 'index' },
                     plugins: { legend: { display: false } },
                     scales: {
-                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
-                        y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(2) } }
+                        x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
+                        y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(2) } }
                     }
                 }
             });
             const latest = ratioSeries[ratioSeries.length - 1]?.ratio ?? 0;
-            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #06b6d4"></span>24h vol ratio (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
+            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #06b6d4"></span>${currentInterval === 'daily' ? '14d' : '24h'} vol ratio (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
         };
 
         const createCorrelationMatrix = () => {
@@ -2191,8 +2534,8 @@
                         legend: { display: false },
                         tooltip: {
                             backgroundColor: '#1a1a1d',
-                            titleColor: '#a1a1aa',
-                            bodyColor: '#f4f4f5',
+                            titleColor: '#d4d4d8',
+                            bodyColor: '#f5f5f5',
                             borderColor: '#222226',
                             borderWidth: 1,
                             padding: 12,
@@ -2211,7 +2554,7 @@
                             time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 maxTicksLimit: 8
                             }
@@ -2220,7 +2563,7 @@
                             position: 'right',
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 callback: v => `${v.toFixed(2)}%`
                             }
@@ -2362,8 +2705,8 @@
                         legend: { display: false },
                         tooltip: {
                             backgroundColor: '#1a1a1d',
-                            titleColor: '#a1a1aa',
-                            bodyColor: '#f4f4f5',
+                            titleColor: '#d4d4d8',
+                            bodyColor: '#f5f5f5',
                             borderColor: '#222226',
                             borderWidth: 1,
                             padding: 12,
@@ -2382,7 +2725,7 @@
                             time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 maxTicksLimit: 8
                             }
@@ -2391,7 +2734,7 @@
                             position: 'right',
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 callback: v => formatPrice(v)
                             }
@@ -2503,8 +2846,8 @@
                         legend: { display: false },
                         tooltip: {
                             backgroundColor: '#1a1a1d',
-                            titleColor: '#a1a1aa',
-                            bodyColor: '#f4f4f5',
+                            titleColor: '#d4d4d8',
+                            bodyColor: '#f5f5f5',
                             borderColor: '#222226',
                             borderWidth: 1,
                             padding: 12,
@@ -2523,7 +2866,7 @@
                             time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 maxTicksLimit: 8
                             }
@@ -2532,7 +2875,7 @@
                             position: 'right',
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 callback: v => formatPrice(v)
                             }
@@ -2675,8 +3018,8 @@
                         legend: { display: false },
                         tooltip: {
                             backgroundColor: '#1a1a1d',
-                            titleColor: '#a1a1aa',
-                            bodyColor: '#f4f4f5',
+                            titleColor: '#d4d4d8',
+                            bodyColor: '#f5f5f5',
                             borderColor: '#222226',
                             borderWidth: 1,
                             padding: 12,
@@ -2695,7 +3038,7 @@
                             time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 maxTicksLimit: 8
                             }
@@ -2704,7 +3047,7 @@
                             position: 'right',
                             grid: { color: '#1a1a1d', drawBorder: false },
                             ticks: {
-                                color: '#a1a1aa',
+                                color: '#d4d4d8',
                                 font: { family: "'JetBrains Mono', monospace", size: 10 },
                                 callback: v => formatPrice(v)
                             }
@@ -2816,7 +3159,7 @@
                     type: 'timeseries',
                     time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                     grid: { color: '#1a1a1d', drawBorder: false },
-                    ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                    ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
                 }
             };
             if (isSingle) {
@@ -2843,7 +3186,7 @@
                     plugins: {
                         legend: { display: false },
                         tooltip: {
-                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            backgroundColor: '#1a1a1d', titleColor: '#d4d4d8', bodyColor: '#f5f5f5',
                             borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
                             titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
                             bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
@@ -2935,7 +3278,7 @@
                     plugins: {
                         legend: { display: false },
                         tooltip: {
-                            backgroundColor: '#1a1a1d', titleColor: '#a1a1aa', bodyColor: '#f4f4f5',
+                            backgroundColor: '#1a1a1d', titleColor: '#d4d4d8', bodyColor: '#f5f5f5',
                             borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: true,
                             titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
                             bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
@@ -2955,7 +3298,7 @@
                             type: 'timeseries',
                             time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
                             grid: { color: '#1a1a1d', drawBorder: false },
-                            ticks: { color: '#a1a1aa', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                            ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
                         },
                         yLeft: {
                             type: 'linear', position: 'left',
@@ -3029,13 +3372,15 @@
             });
         };
 
-        document.querySelectorAll('.time-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.interval-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                if (btn.dataset.interval === currentInterval) return;
+                document.querySelectorAll('.interval-btn').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
-                currentDays = parseInt(btn.dataset.days);
-                updateAverageOptions();
-                updateChartView();
+                currentInterval = btn.dataset.interval;
+                setCurrentRange(getDefaultRangeForInterval());
+                renderRangeButtons();
+                await reloadSelectedSeries();
             });
         });
 
@@ -3055,9 +3400,15 @@
             }
         }, true);
 
+        window.addEventListener('resize', () => {
+            requestAnimationFrame(syncSidebarWithChart);
+        });
+
         // Initialize
+        renderRangeButtons();
         loadSymbols();
         loadIndexes();
+        requestAnimationFrame(syncSidebarWithChart);
     </script>
 </body>
 </html>

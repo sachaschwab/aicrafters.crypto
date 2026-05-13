@@ -5,6 +5,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from database import (
     get_tracked_symbols, insert_prices, update_symbol_fetched,
     get_tracked_indexes, update_index_fetched,
+    insert_daily_prices, get_daily_max_date,
 )
 from api import FMPClient
 
@@ -96,6 +97,85 @@ def update_all_index_prices():
         traceback.print_exc()
 
 
+def backfill_daily_eod_prices(years_back: int = 5):
+    """Backfill daily EOD prices (last N years) for all active symbols."""
+    print(f"[SCHEDULER] Starting daily EOD backfill ({years_back}y) at {datetime.now()}")
+    try:
+        symbols = get_tracked_symbols()
+        active_symbols = [sym for sym in symbols if sym["is_active"]]
+        if not active_symbols:
+            print("[SCHEDULER] No active symbols for daily backfill")
+            return
+
+        client = FMPClient()
+        for sym in active_symbols:
+            symbol = sym["symbol"]
+            try:
+                eod_rows = client.get_daily_eod_full(symbol, years_back=years_back)
+                if not eod_rows:
+                    print(f"[SCHEDULER] ✗ {symbol}: No EOD rows returned")
+                    continue
+                inserted = insert_daily_prices(symbol, eod_rows)
+                print(f"[SCHEDULER] ✓ {symbol}: Upserted {inserted} daily rows")
+            except Exception as e:
+                print(f"[SCHEDULER] ✗ {symbol}: Daily backfill error - {e}")
+    except Exception as e:
+        print(f"[SCHEDULER] Fatal error during daily backfill: {e}")
+
+
+def update_daily_eod_deltas(years_back: int = 5):
+    """
+    Refresh daily EOD data for all active symbols.
+    Pulls EOD full history but only upserts rows newer than local max date
+    (with a small overlap buffer of 2 days for corrections).
+    """
+    print(f"[SCHEDULER] Starting daily EOD delta refresh at {datetime.now()}")
+    try:
+        symbols = get_tracked_symbols()
+        active_symbols = [sym for sym in symbols if sym["is_active"]]
+        if not active_symbols:
+            print("[SCHEDULER] No active symbols for daily delta refresh")
+            return
+
+        client = FMPClient()
+        for sym in active_symbols:
+            symbol = sym["symbol"]
+            try:
+                eod_rows = client.get_daily_eod_full(symbol, years_back=years_back)
+                if not eod_rows:
+                    print(f"[SCHEDULER] ✗ {symbol}: No EOD rows returned")
+                    continue
+
+                max_date = get_daily_max_date(symbol)
+                if max_date is None:
+                    delta_rows = eod_rows
+                else:
+                    from datetime import timedelta
+                    cutoff = max_date - timedelta(days=2)
+                    delta_rows = []
+                    for row in eod_rows:
+                        raw = (row.get("date") or "")[:10]
+                        if not raw:
+                            continue
+                        try:
+                            d = datetime.strptime(raw, "%Y-%m-%d").date()
+                        except ValueError:
+                            continue
+                        if d >= cutoff:
+                            delta_rows.append(row)
+
+                if not delta_rows:
+                    print(f"[SCHEDULER] • {symbol}: Daily data already up to date")
+                    continue
+
+                inserted = insert_daily_prices(symbol, delta_rows)
+                print(f"[SCHEDULER] ✓ {symbol}: Daily delta upserted {inserted} rows")
+            except Exception as e:
+                print(f"[SCHEDULER] ✗ {symbol}: Daily delta error - {e}")
+    except Exception as e:
+        print(f"[SCHEDULER] Fatal error during daily delta refresh: {e}")
+
+
 def start_scheduler():
     """
     Initialize and start the background scheduler.
@@ -125,8 +205,18 @@ def start_scheduler():
         next_run_time=datetime.now()
     )
 
+    # Daily EOD delta refresh (separate long-range daily dataset).
+    scheduler.add_job(
+        func=update_daily_eod_deltas,
+        trigger="interval",
+        hours=24,
+        id="update_daily_eod_deltas",
+        name="Update daily EOD deltas",
+        replace_existing=True,
+        next_run_time=datetime.now()
+    )
+
     scheduler.start()
-    print("[SCHEDULER] Background scheduler started - crypto and index prices will update every hour")
+    print("[SCHEDULER] Background scheduler started - hourly crypto/index and daily EOD delta jobs are active")
 
     return scheduler
-
