@@ -663,6 +663,9 @@
         let symbols = [];
         let currentDays = 0;
         let currentRange = '1M';
+        let customRangeLabel = '';
+        let customRangeMin = null;
+        let customRangeMax = null;
         let currentInterval = 'hourly';
         let currentView = 'price'; // 'price', 'pctdiff', 'logret', or 'correlation'
 
@@ -718,6 +721,26 @@
         const setCurrentRange = (range) => {
             currentRange = range;
             currentDays = RANGE_DAY_MAP[range] ?? 0;
+        };
+
+        const formatCustomRangeLabel = (minVal, maxVal) => {
+            const minDate = new Date(minVal);
+            const maxDate = new Date(maxVal);
+            if (currentInterval === 'daily') {
+                const fmt = { month: 'short', day: 'numeric', year: '2-digit' };
+                return `${minDate.toLocaleDateString('en-US', fmt)} - ${maxDate.toLocaleDateString('en-US', fmt)}`;
+            }
+            const fmt = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+            return `${minDate.toLocaleString('en-US', fmt)} - ${maxDate.toLocaleString('en-US', fmt)}`;
+        };
+
+        const setCustomRange = (minVal, maxVal) => {
+            currentRange = 'CUSTOM';
+            currentDays = 0;
+            customRangeMin = minVal;
+            customRangeMax = maxVal;
+            customRangeLabel = formatCustomRangeLabel(minVal, maxVal);
+            renderRangeButtons();
         };
 
         // Global crosshair: draw guide lines at hovered x/y positions.
@@ -803,6 +826,18 @@
                     originalMax: null
                 };
             },
+            beforeUpdate(chartInstance) {
+                const xOptions = chartInstance?.options?.scales?.x;
+                if (!xOptions) return;
+
+                if (currentRange === 'CUSTOM' && Number.isFinite(customRangeMin) && Number.isFinite(customRangeMax)) {
+                    xOptions.min = customRangeMin;
+                    xOptions.max = customRangeMax;
+                } else {
+                    delete xOptions.min;
+                    delete xOptions.max;
+                }
+            },
             afterEvent(chartInstance, args) {
                 const state = chartInstance.$xRangeSelection;
                 const xScale = chartInstance.scales?.x;
@@ -832,6 +867,11 @@
                     if (state.originalMin !== null && state.originalMax !== null) {
                         xScale.options.min = state.originalMin;
                         xScale.options.max = state.originalMax;
+                        customRangeMin = null;
+                        customRangeMax = null;
+                        customRangeLabel = '';
+                        setCurrentRange('ALL');
+                        renderRangeButtons();
                         chartInstance.update('none');
                     } else {
                         chartInstance.draw();
@@ -869,6 +909,7 @@
 
                 xScale.options.min = minVal;
                 xScale.options.max = maxVal;
+                setCustomRange(minVal, maxVal);
                 chartInstance.update('none');
             },
             beforeDatasetsDraw(chartInstance) {
@@ -1252,17 +1293,23 @@
             const container = document.getElementById('range-filters');
             if (!container) return;
             const options = getRangeOptions();
-            if (!options.includes(currentRange)) {
+            const hasCustom = currentRange === 'CUSTOM' && !!customRangeLabel;
+            if (!options.includes(currentRange) && !hasCustom) {
                 setCurrentRange(getDefaultRangeForInterval());
             }
-            container.innerHTML = options.map(range => `
+            const displayOptions = hasCustom ? [...options, 'CUSTOM'] : options;
+            container.innerHTML = displayOptions.map(range => `
                 <button class="time-btn range-btn ${range === currentRange ? 'active' : ''}" data-range="${range}">
-                    ${range}
+                    ${range === 'CUSTOM' ? customRangeLabel : range}
                 </button>
             `).join('');
 
             container.querySelectorAll('.range-btn').forEach(btn => {
                 btn.addEventListener('click', () => {
+                    if (btn.dataset.range === 'CUSTOM') return;
+                    customRangeMin = null;
+                    customRangeMax = null;
+                    customRangeLabel = '';
                     setCurrentRange(btn.dataset.range);
                     renderRangeButtons();
                     updateAverageOptions();
@@ -3378,6 +3425,9 @@
                 document.querySelectorAll('.interval-btn').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 currentInterval = btn.dataset.interval;
+                customRangeMin = null;
+                customRangeMax = null;
+                customRangeLabel = '';
                 setCurrentRange(getDefaultRangeForInterval());
                 renderRangeButtons();
                 await reloadSelectedSeries();
