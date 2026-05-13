@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from database import (
     get_tracked_symbols, add_symbol, remove_symbol,
     update_symbol_fetched, insert_prices, seed_default_symbols,
-    setup_database, get_volatility_metrics,
+    setup_database, get_volatility_metrics, CURATED_SYMBOLS,
     get_tracked_indexes, seed_default_indexes, update_index_fetched,
 )
 from api import FMPClient
@@ -24,6 +24,14 @@ try:
     setup_database()
     seed_default_symbols()
     seed_default_indexes()
+    tracked = get_tracked_symbols()
+    tracked_set = {s["symbol"] for s in tracked}
+    curated_set = {s for s, _ in CURATED_SYMBOLS}
+    missing = sorted(list(curated_set - tracked_set))
+    print(
+        f"[STARTUP] Curated symbol sync: {len(tracked_set & curated_set)}/{len(curated_set)} present"
+        + (f"; missing: {missing}" if missing else "")
+    )
     print("[STARTUP] Database setup complete!")
 except Exception as e:
     print(f"[STARTUP WARNING] Database setup had issues: {e}")

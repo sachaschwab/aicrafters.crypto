@@ -8,6 +8,41 @@ from typing import List, Dict, Any, Optional
 
 from config import Config
 
+# Curated production symbol universe (synced at build/startup).
+CURATED_SYMBOLS = [
+    ("BTCUSD", "Bitcoin"),
+    ("ETHUSD", "Ethereum"),
+    ("ADAUSD", "Cardano"),
+    ("SOLUSD", "Solana"),
+    ("USDTUSD", "Tether"),
+    ("XRPUSD", "XRP"),
+    ("BNBUSD", "BNB"),
+    ("USDCUSD", "USDC"),
+    ("TRXUSD", "TRON"),
+    ("DOGEUSD", "Dogecoin"),
+    ("WBTUSD", "WhiteBIT Coin"),
+    ("HYPEUSD", "Hyperliquid"),
+    ("TONUSD", "Toncoin"),
+    ("XLMUSD", "Stellar"),
+    ("SUIUSD", "Sui"),
+    ("LTCUSD", "Litecoin"),
+    ("DAIUSD", "Dai"),
+    ("MUSD", "MemeCore"),
+    ("AVAXUSD", "Avalanche"),
+    ("HBARUSD", "Hedera"),
+    ("SHIBUSD", "Shiba Inu"),
+    ("RAINUSD", "Rain"),
+    ("CROUSD", "Cronos"),
+    ("TAOUSD", "Bittensor"),
+    ("XAUTUSD", "Tether Gold"),
+    ("UNIUSD", "Uniswap"),
+    ("BCHUSD", "Bitcoin Cash"),
+    ("LINKUSD", "Chainlink"),
+    ("XMRUSD", "Monero"),
+    ("LEOUSD", "LEO Token"),
+    ("ZECUSD", "Zcash"),
+]
+
 
 def create_database():
     """Create the crypto_prices database if it doesn't exist."""
@@ -419,30 +454,13 @@ def get_all_symbols_with_prices() -> List[str]:
 
 
 def seed_default_symbols():
-    """Ensure default symbols exist and are active."""
+    """Ensure curated symbols exist and are active."""
     conn = psycopg2.connect(**Config.get_db_params())
     
     try:
         with conn.cursor() as cur:
-            # Top set curated from supported FMP symbols.
-            # (Availability verified against /historical-chart/1hour.)
-            default_symbols = [
-                ("BTCUSD", "Bitcoin"),
-                ("ETHUSD", "Ethereum"),
-                ("ADAUSD", "Cardano"),
-                ("SOLUSD", "Solana"),
-                ("USDTUSD", "Tether"),
-                ("XRPUSD", "XRP"),
-                ("BNBUSD", "BNB"),
-                ("USDCUSD", "USDC"),
-                ("TRXUSD", "TRON"),
-                ("DOGEUSD", "Dogecoin"),
-                ("WBTUSD", "WhiteBIT Coin"),
-                ("HYPEUSD", "Hyperliquid"),
-            ]
-
             inserted_or_updated = 0
-            for symbol, name in default_symbols:
+            for symbol, name in CURATED_SYMBOLS:
                 cur.execute("""
                     INSERT INTO tracked_symbols (symbol, name, is_active)
                     VALUES (%s, %s, TRUE)
@@ -453,7 +471,7 @@ def seed_default_symbols():
                 inserted_or_updated += 1
 
             conn.commit()
-            print(f"Ensured {inserted_or_updated} default symbols are present/active.")
+            print(f"Ensured {inserted_or_updated} curated symbols are present/active.")
     finally:
         conn.close()
 
