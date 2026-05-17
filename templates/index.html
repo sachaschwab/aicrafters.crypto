@@ -58,15 +58,23 @@
         
         .header-right {
             display: flex; align-items: center;
+            flex: 0 0 auto;
         }
-        
+
         .company-logo {
-            font-family: 'Instrument Serif', serif;
-            font-size: 1.2rem;
-            font-weight: 400;
-            letter-spacing: 0.05em;
-            color: var(--text-primary);
-            text-transform: uppercase;
+            display: inline-flex;
+            align-items: center;
+            opacity: 0.74;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        .company-logo:hover {
+            opacity: 0.92;
+            transform: translateY(-1px);
+        }
+        .company-logo img {
+            display: block;
+            width: clamp(150px, 15vw, 220px);
+            height: auto;
         }
 
         .logo {
@@ -329,7 +337,29 @@
             flex-wrap: wrap;
             justify-content: flex-start;
         }
-        .range-filters { display: flex; gap: 0.25rem; align-items: center; flex-wrap: wrap; }
+        .timeframe-control {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-left: 20px;
+        }
+        .timeframe-label {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .timeframe-select {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-dim);
+            padding: 0.4rem 0.6rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
 
         .time-btn {
             background: transparent; border: 1px solid var(--border);
@@ -480,8 +510,11 @@
             body { overflow-y: auto; }
             .container { padding: 1.5rem 1rem; }
             .container { height: auto; overflow: visible; }
-            header { flex-direction: column; gap: 1rem; align-items: flex-start; }
+            header { gap: 0.75rem; align-items: flex-start; flex-wrap: wrap; }
+            .header-left { flex-wrap: wrap; row-gap: 0.25rem; }
+            .header-right { margin-left: auto; }
             .logo { font-size: 1.75rem; }
+            .company-logo img { width: clamp(126px, 34vw, 150px); }
             .stats-grid { grid-template-columns: repeat(2, 1fr); }
             .chart-wrap { height: 420px; }
             .chart-header { flex-direction: column; align-items: flex-start; }
@@ -518,10 +551,12 @@
         <header>
             <div class="header-left">
                 <h1 class="logo" id="logo">Crypto<span>.</span></h1>
-                <span class="subtitle" id="subtitle">hourly price timeline</span>
+                <span class="subtitle" id="subtitle">5m price timeline</span>
             </div>
             <div class="header-right">
-                <span class="company-logo">AI Crafters</span>
+                <a class="company-logo" href="https://aicrafters.ai" aria-label="AI Crafters">
+                    <img src="{{ url_for('static', filename='assets/app_logo/aicrafters-logo.svg') }}" alt="aicrafters.ai">
+                </a>
             </div>
         </header>
 
@@ -552,7 +587,7 @@
             <div class="stat-card">
                 <div class="stat-label">Data Points</div>
                 <div class="stat-value" id="records">—</div>
-                <div class="stat-sub" id="granularity-label">hourly candles</div>
+                <div class="stat-sub" id="granularity-label">5m candles</div>
             </div>
         </div>
 
@@ -623,9 +658,15 @@
                     <span class="view-note" id="view-note"></span>
                 </div>
                 <div class="time-filters" id="time-filters">
-                    <button class="time-btn interval-btn active" data-interval="hourly">HOURLY</button>
-                    <button class="time-btn interval-btn" data-interval="daily">DAILY</button>
-                    <div class="range-filters" id="range-filters"></div>
+                    <button class="time-btn interval-btn active" data-interval="5m">5M</button>
+                    <button class="time-btn interval-btn" data-interval="15m">15M</button>
+                    <button class="time-btn interval-btn" data-interval="1h">1H</button>
+                    <div class="timeframe-control">
+                        <span class="timeframe-label">Timeframe</span>
+                        <select class="timeframe-select" id="timeframe-select"></select>
+                    </div>
+                    <button class="time-btn interval-btn" data-interval="4h">4H</button>
+                    <button class="time-btn interval-btn" data-interval="1d">1D</button>
                 </div>
             </div>
             <div class="chart-wrap">
@@ -666,7 +707,7 @@
         let customRangeLabel = '';
         let customRangeMin = null;
         let customRangeMax = null;
-        let currentInterval = 'hourly';
+        let currentInterval = '5m';
         let currentView = 'price'; // 'price', 'pctdiff', 'logret', or 'correlation'
 
         // Index comparison state
@@ -696,27 +737,21 @@
             'TRXUSD': 'TRON', 'WBTUSD': 'WhiteBIT Coin', 'HYPEUSD': 'Hyperliquid',
         };
 
-        const getPointsPerDay = () => currentInterval === 'daily' ? 1 : 24;
+        const POINTS_PER_DAY_MAP = { '5m': 288, '15m': 96, '1h': 24, '4h': 6, '1d': 1 };
+        const getPointsPerDay = () => POINTS_PER_DAY_MAP[currentInterval] || 24;
         const RANGE_DAY_MAP = {
             '1D': 1,
             '1W': 7,
             '1M': 30,
             '3M': 90,
             '6M': 180,
-            '2Y': 730,
+            '1Y': 365,
             '3Y': 1095,
             'ALL': 0,
             'YTD': -1
         };
-
-        const getRangeOptions = () => (
-            currentInterval === 'hourly'
-                ? ['1D', '1W', '1M', '3M', '6M', 'YTD', 'ALL']
-                : ['1W', '1M', '3M', '6M', 'YTD', '2Y', '3Y', 'ALL']
-        );
-        const getDefaultRangeForInterval = () => (
-            currentInterval === 'hourly' ? '1M' : 'YTD'
-        );
+        const BASE_RANGE_OPTIONS = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y', '3Y', 'ALL'];
+        const getDefaultRangeForInterval = () => '1M';
 
         const setCurrentRange = (range) => {
             currentRange = range;
@@ -726,7 +761,7 @@
         const formatCustomRangeLabel = (minVal, maxVal) => {
             const minDate = new Date(minVal);
             const maxDate = new Date(maxVal);
-            if (currentInterval === 'daily') {
+            if (currentInterval === '1d') {
                 const fmt = { month: 'short', day: 'numeric', year: '2-digit' };
                 return `${minDate.toLocaleDateString('en-US', fmt)} - ${maxDate.toLocaleDateString('en-US', fmt)}`;
             }
@@ -740,7 +775,7 @@
             customRangeMin = minVal;
             customRangeMax = maxVal;
             customRangeLabel = formatCustomRangeLabel(minVal, maxVal);
-            renderRangeButtons();
+            renderTimeframeDropdown();
         };
 
         // Global crosshair: draw guide lines at hovered x/y positions.
@@ -871,7 +906,7 @@
                         customRangeMax = null;
                         customRangeLabel = '';
                         setCurrentRange('ALL');
-                        renderRangeButtons();
+                        renderTimeframeDropdown();
                         chartInstance.update('none');
                     } else {
                         chartInstance.draw();
@@ -1289,33 +1324,41 @@
             return prices.filter(p => new Date(p.date) >= cutoff);
         };
 
-        const renderRangeButtons = () => {
-            const container = document.getElementById('range-filters');
-            if (!container) return;
-            const options = getRangeOptions();
-            const hasCustom = currentRange === 'CUSTOM' && !!customRangeLabel;
-            if (!options.includes(currentRange) && !hasCustom) {
-                setCurrentRange(getDefaultRangeForInterval());
-            }
-            const displayOptions = hasCustom ? [...options, 'CUSTOM'] : options;
-            container.innerHTML = displayOptions.map(range => `
-                <button class="time-btn range-btn ${range === currentRange ? 'active' : ''}" data-range="${range}">
-                    ${range === 'CUSTOM' ? customRangeLabel : range}
-                </button>
-            `).join('');
+        const getAvailableRangeOptions = () => {
+            const ranges = [...BASE_RANGE_OPTIONS];
+            const excluded = currentInterval === '1d' ? '1D' : null;
+            const pointsNeededPerRange = {
+                '1D': 1, '1W': 7, '1M': 30, '3M': 90, '6M': 180, '1Y': 365, '3Y': 1095
+            };
+            const allSeries = [
+                ...selectedSymbols.map(s => pricesCache[s] || []),
+                ...selectedIndexes.map(s => indexPricesCache[s] || []),
+            ].filter(series => Array.isArray(series));
+            const maxCoverageDays = allSeries.length
+                ? Math.min(...allSeries.map(series => series.length / getPointsPerDay()))
+                : 0;
 
-            container.querySelectorAll('.range-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    if (btn.dataset.range === 'CUSTOM') return;
-                    customRangeMin = null;
-                    customRangeMax = null;
-                    customRangeLabel = '';
-                    setCurrentRange(btn.dataset.range);
-                    renderRangeButtons();
-                    updateAverageOptions();
-                    updateChartView();
-                });
+            return ranges.filter(r => {
+                if (excluded && r === excluded) return false;
+                if (r === 'ALL' || r === 'YTD') return true;
+                const needed = pointsNeededPerRange[r];
+                return maxCoverageDays >= needed;
             });
+        };
+
+        const renderTimeframeDropdown = () => {
+            const select = document.getElementById('timeframe-select');
+            if (!select) return;
+            const options = getAvailableRangeOptions();
+            const hasCustom = currentRange === 'CUSTOM' && !!customRangeLabel;
+            const displayOptions = hasCustom ? [...options, 'CUSTOM'] : options;
+            if (!displayOptions.includes(currentRange)) {
+                setCurrentRange(options.includes(getDefaultRangeForInterval()) ? getDefaultRangeForInterval() : options[0] || 'ALL');
+            }
+            select.innerHTML = displayOptions.map(range => {
+                const label = range === 'CUSTOM' ? customRangeLabel : range;
+                return `<option value="${range}" ${range === currentRange ? 'selected' : ''}>${label}</option>`;
+            }).join('');
         };
 
         const syncSidebarWithChart = () => {
@@ -1398,7 +1441,7 @@
                 createPriceChart();
             } else if (currentView === 'pctdiff') {
                 // Percent difference view - all symbols on same scale
-                chartTitle.textContent = currentInterval === 'daily' ? 'Daily % Change' : 'Hourly % Change';
+                chartTitle.textContent = currentInterval === '1d' ? 'Daily % Change' : 'Intraday % Change';
                 createPctDiffChart();
             } else if (currentView === 'logret') {
                 // Log returns view - all symbols on same scale
@@ -1409,7 +1452,7 @@
                 legendEl.innerHTML = '';
                 
                 if (selectedSymbols.length === 2) {
-                    chartTitle.textContent = currentInterval === 'daily' ? 'Rolling Correlation (14d window)' : 'Rolling Correlation (24h window)';
+                    chartTitle.textContent = currentInterval === '1d' ? 'Rolling Correlation (14d window)' : 'Rolling Correlation (24h window)';
                     createCorrelationChart();
                 } else {
                     chartTitle.textContent = 'Correlation Matrix';
@@ -1422,7 +1465,7 @@
                 viewNote.textContent = 'Pair metric: values beyond +/-2 may indicate mean-reversion extremes.';
                 createSpreadZChart();
             } else if (currentView === 'beta') {
-                chartTitle.textContent = currentInterval === 'daily' ? 'Rolling Beta (14d)' : 'Rolling Beta (24h)';
+                chartTitle.textContent = currentInterval === '1d' ? 'Rolling Beta (14d)' : 'Rolling Beta (24h)';
                 viewNote.textContent = 'Pair metric: beta estimates hedge ratio sensitivity of first symbol vs second.';
                 createRollingBetaChart();
             } else if (currentView === 'relstrength') {
@@ -1434,7 +1477,7 @@
                 viewNote.textContent = 'Heuristic score (0-1): higher values suggest more mean-reverting spread behavior.';
                 createCointegrationScoreChart();
             } else if (currentView === 'volratio') {
-                chartTitle.textContent = currentInterval === 'daily' ? 'Volatility Ratio (14d)' : 'Volatility Ratio (24h)';
+                chartTitle.textContent = currentInterval === '1d' ? 'Volatility Ratio (14d)' : 'Volatility Ratio (24h)';
                 viewNote.textContent = 'Pair metric: above 1 means the first symbol is currently more volatile.';
                 createVolRatioChart();
             } else if (currentView === 'volatility') {
@@ -1480,6 +1523,7 @@
                 renderSymbolTabs();
                 if (selectedSymbols.length > 0) {
                     await loadAllSelectedPrices();
+                    renderTimeframeDropdown();
                     updateDisplay();
                 } else showNoData();
             } catch (err) { console.error('Failed to load symbols:', err); }
@@ -1626,6 +1670,7 @@
                     indexPricesCache[symbol] = [];
                 }
             }));
+            renderTimeframeDropdown();
             updateDisplay();
         };
 
@@ -1697,6 +1742,7 @@
             renderIndexButtons();
             document.getElementById('loading').style.display = 'block';
             await loadAllSelectedPrices();
+            renderTimeframeDropdown();
             updateDisplay();
         };
 
@@ -2107,7 +2153,7 @@
             const prices1 = filterPrices(pricesCache[selectedSymbols[0]] || [], currentDays);
             const prices2 = filterPrices(pricesCache[selectedSymbols[1]] || [], currentDays);
             
-            const windowSize = currentInterval === 'daily' ? 14 : 24;
+            const windowSize = currentInterval === '1d' ? 14 : 24;
             const rollingCorr = calculateRollingCorrelation(prices1, prices2, windowSize);
             
             if (rollingCorr.length === 0) {
@@ -2197,7 +2243,7 @@
             }
 
             const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
-            const windowSize = currentInterval === 'daily' ? (currentDays === 7 ? 7 : 14) : (currentDays === 7 ? 24 : 48);
+            const windowSize = currentInterval === '1d' ? (currentDays === 7 ? 7 : 14) : (currentDays === 7 ? 24 : 48);
             if (aligned.length < windowSize + 5) {
                 renderPairNoData('Need more overlapping points to compute spread z-score.');
                 return;
@@ -2263,7 +2309,7 @@
             }
 
             const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
-            const betaSeries = calculateRollingBeta(aligned, currentInterval === 'daily' ? 14 : 24);
+            const betaSeries = calculateRollingBeta(aligned, currentInterval === '1d' ? 14 : 24);
             if (betaSeries.length === 0) {
                 renderPairNoData('Need more overlapping points to compute rolling beta.');
                 return;
@@ -2290,7 +2336,7 @@
                 }
             });
             const latest = betaSeries[betaSeries.length - 1]?.beta ?? 0;
-            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #3b82f6"></span>${currentInterval === 'daily' ? '14d' : '24h'} rolling beta (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
+            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #3b82f6"></span>${currentInterval === '1d' ? '14d' : '24h'} rolling beta (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
         };
 
         const createRelativeStrengthChart = () => {
@@ -2381,7 +2427,7 @@
             }
 
             const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
-            const ratioSeries = calculateRollingVolRatio(aligned, currentInterval === 'daily' ? 14 : 24);
+            const ratioSeries = calculateRollingVolRatio(aligned, currentInterval === '1d' ? 14 : 24);
             if (ratioSeries.length === 0) {
                 renderPairNoData('Need more overlapping points to compute volatility ratio.');
                 return;
@@ -2407,7 +2453,7 @@
                 }
             });
             const latest = ratioSeries[ratioSeries.length - 1]?.ratio ?? 0;
-            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #06b6d4"></span>${currentInterval === 'daily' ? '14d' : '24h'} vol ratio (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
+            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #06b6d4"></span>${currentInterval === '1d' ? '14d' : '24h'} vol ratio (${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])})</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(3)}</div>`;
         };
 
         const createCorrelationMatrix = () => {
@@ -3429,9 +3475,20 @@
                 customRangeMax = null;
                 customRangeLabel = '';
                 setCurrentRange(getDefaultRangeForInterval());
-                renderRangeButtons();
+                renderTimeframeDropdown();
                 await reloadSelectedSeries();
             });
+        });
+
+        document.getElementById('timeframe-select')?.addEventListener('change', (e) => {
+            const value = e.target.value;
+            customRangeMin = null;
+            customRangeMax = null;
+            customRangeLabel = '';
+            setCurrentRange(value);
+            renderTimeframeDropdown();
+            updateAverageOptions();
+            updateChartView();
         });
 
         // Close dropdowns when clicking outside
@@ -3455,7 +3512,7 @@
         });
 
         // Initialize
-        renderRangeButtons();
+        renderTimeframeDropdown();
         loadSymbols();
         loadIndexes();
         requestAnimationFrame(syncSidebarWithChart);
