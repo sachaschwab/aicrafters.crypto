@@ -372,6 +372,36 @@
         .time-btn.active { background: var(--accent-glow); border-color: var(--accent); color: var(--accent); }
 
         .chart-wrap { height: auto; flex: 1; min-height: 320px; position: relative; }
+        .chart-shift-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 5;
+            width: 28px;
+            height: 56px;
+            border: 1px solid var(--border);
+            background: rgba(17, 17, 19, 0.92);
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.2rem;
+            line-height: 1;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .chart-shift-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(245, 158, 11, 0.08);
+        }
+        .chart-shift-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            border-color: var(--border);
+            color: var(--text-dim);
+            background: rgba(17, 17, 19, 0.8);
+        }
+        .chart-shift-left { left: -14px; }
+        .chart-shift-right { right: -14px; }
 
         .loading {
             position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -517,6 +547,9 @@
             .company-logo img { width: clamp(126px, 34vw, 150px); }
             .stats-grid { grid-template-columns: repeat(2, 1fr); }
             .chart-wrap { height: 420px; }
+            .chart-shift-btn { width: 24px; height: 48px; }
+            .chart-shift-left { left: -8px; }
+            .chart-shift-right { right: -8px; }
             .chart-header { flex-direction: column; align-items: flex-start; }
             .chart-title-area { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
             .page-layout { flex-direction: column-reverse; }
@@ -670,6 +703,8 @@
                 </div>
             </div>
             <div class="chart-wrap">
+                <button class="chart-shift-btn chart-shift-left" id="shift-left-btn" onclick="shiftCustomRange(-1)" aria-label="Shift chart left">‹</button>
+                <button class="chart-shift-btn chart-shift-right" id="shift-right-btn" onclick="shiftCustomRange(1)" aria-label="Shift chart right">›</button>
                 <div class="loading" id="loading">Loading data</div>
                 <canvas id="priceChart"></canvas>
                 <div class="correlation-matrix" id="correlation-matrix"></div>
@@ -709,6 +744,7 @@
         let customRangeMax = null;
         let currentInterval = '5m';
         let currentView = 'price'; // 'price', 'pctdiff', 'logret', or 'correlation'
+        let rangeShiftAnimation = null;
 
         // Index comparison state
         let indexes = [];
@@ -776,6 +812,139 @@
             customRangeMax = maxVal;
             customRangeLabel = formatCustomRangeLabel(minVal, maxVal);
             renderTimeframeDropdown();
+            updateShiftButtons();
+        };
+
+        const getRangeBounds = () => {
+            if (!chart?.scales?.x) return { min: null, max: null };
+            const state = chart.$xRangeSelection || {};
+            if (Number.isFinite(state.originalMin) && Number.isFinite(state.originalMax)) {
+                return { min: state.originalMin, max: state.originalMax };
+            }
+
+            let min = null;
+            let max = null;
+            (chart.data?.datasets || []).forEach(ds => {
+                (ds.data || []).forEach(point => {
+                    const raw = point?.x ?? point;
+                    const ts = raw instanceof Date ? raw.getTime() : new Date(raw).getTime();
+                    if (!Number.isFinite(ts)) return;
+                    min = min === null ? ts : Math.min(min, ts);
+                    max = max === null ? ts : Math.max(max, ts);
+                });
+            });
+            return { min, max };
+        };
+
+        const updateShiftButtons = () => {
+            const leftBtn = document.getElementById('shift-left-btn');
+            const rightBtn = document.getElementById('shift-right-btn');
+            if (!leftBtn || !rightBtn) return;
+
+            if (currentRange !== 'CUSTOM' || !Number.isFinite(customRangeMin) || !Number.isFinite(customRangeMax)) {
+                leftBtn.disabled = true;
+                rightBtn.disabled = true;
+                return;
+            }
+
+            const bounds = getRangeBounds();
+            if (!Number.isFinite(bounds.min) || !Number.isFinite(bounds.max)) {
+                leftBtn.disabled = false;
+                rightBtn.disabled = false;
+                return;
+            }
+
+            leftBtn.disabled = customRangeMin <= bounds.min;
+            rightBtn.disabled = customRangeMax >= bounds.max;
+        };
+
+        const shiftCustomRange = (direction) => {
+            if (currentRange !== 'CUSTOM' || !Number.isFinite(customRangeMin) || !Number.isFinite(customRangeMax) || !chart?.scales?.x) {
+                return;
+            }
+
+            const span = customRangeMax - customRangeMin;
+            if (!Number.isFinite(span) || span <= 0) return;
+
+            const xScale = chart.scales.x;
+            const tickValues = (xScale.ticks || [])
+                .map(t => t?.value)
+                .filter(v => Number.isFinite(v));
+            let baseStep = span * 0.25;
+            if (tickValues.length >= 2) {
+                const deltas = [];
+                for (let i = 1; i < tickValues.length; i++) {
+                    const delta = tickValues[i] - tickValues[i - 1];
+                    if (Number.isFinite(delta) && delta > 0) deltas.push(delta);
+                }
+                if (deltas.length > 0) {
+                    const avgTickSpacing = deltas.reduce((sum, d) => sum + d, 0) / deltas.length;
+                    baseStep = avgTickSpacing * 0.001; // Ultra-fine micro-step
+                }
+            }
+            const step = baseStep * (direction < 0 ? -1 : 1);
+            const bounds = getRangeBounds();
+            const anchorMin = rangeShiftAnimation?.targetMin ?? customRangeMin;
+            const anchorMax = rangeShiftAnimation?.targetMax ?? customRangeMax;
+            let nextMin = anchorMin + step;
+            let nextMax = anchorMax + step;
+
+            if (Number.isFinite(bounds.min) && Number.isFinite(bounds.max)) {
+                if (nextMin < bounds.min) {
+                    nextMin = bounds.min;
+                    nextMax = bounds.min + span;
+                }
+                if (nextMax > bounds.max) {
+                    nextMax = bounds.max;
+                    nextMin = bounds.max - span;
+                }
+            }
+
+            if (!Number.isFinite(nextMin) || !Number.isFinite(nextMax)) return;
+            animateCustomRangeTo(nextMin, nextMax, 190);
+        };
+
+        const animateCustomRangeTo = (targetMin, targetMax, duration = 190) => {
+            if (!chart?.scales?.x || !Number.isFinite(targetMin) || !Number.isFinite(targetMax)) return;
+
+            const startMin = customRangeMin;
+            const startMax = customRangeMax;
+            if (!Number.isFinite(startMin) || !Number.isFinite(startMax)) return;
+
+            if (rangeShiftAnimation?.frameId) {
+                cancelAnimationFrame(rangeShiftAnimation.frameId);
+            }
+
+            const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+            const startTs = performance.now();
+
+            rangeShiftAnimation = {
+                targetMin,
+                targetMax,
+                frameId: null
+            };
+
+            const tick = (now) => {
+                const elapsed = now - startTs;
+                const progress = Math.min(1, elapsed / duration);
+                const eased = easeOutCubic(progress);
+                const nextMin = startMin + (targetMin - startMin) * eased;
+                const nextMax = startMax + (targetMax - startMax) * eased;
+
+                chart.options.scales.x.min = nextMin;
+                chart.options.scales.x.max = nextMax;
+                setCustomRange(nextMin, nextMax);
+                chart.update('none');
+
+                if (progress < 1) {
+                    rangeShiftAnimation.frameId = requestAnimationFrame(tick);
+                } else {
+                    rangeShiftAnimation = null;
+                    updateShiftButtons();
+                }
+            };
+
+            rangeShiftAnimation.frameId = requestAnimationFrame(tick);
         };
 
         // Global crosshair: draw guide lines at hovered x/y positions.
@@ -845,9 +1014,7 @@
         Chart.defaults.plugins.tooltip.position = 'stableCursor';
         Chart.defaults.plugins.tooltip.animation = false;
 
-        // Global x-range selection zoom:
-        // click once to set start, move cursor to preview band, click again to zoom.
-        // Alt+click resets x zoom to full range.
+        // Global x-range selection via click-and-drag.
         Chart.register({
             id: 'xRangeSelectionZoom',
             afterInit(chartInstance) {
@@ -858,12 +1025,111 @@
                     startVal: null,
                     endVal: null,
                     originalMin: null,
-                    originalMax: null
+                    originalMax: null,
+                    cursor: ''
                 };
+
+                const state = chartInstance.$xRangeSelection;
+                const canvas = chartInstance.canvas;
+                if (!canvas) return;
+
+                const setCursor = (nextCursor = '') => {
+                    const cursor = nextCursor || '';
+                    if (state.cursor === cursor) return;
+                    state.cursor = cursor;
+                    canvas.style.cursor = cursor;
+                };
+
+                const inChartArea = (x, y) => {
+                    const area = chartInstance.chartArea;
+                    if (!area) return false;
+                    return x >= area.left && x <= area.right && y >= area.top && y <= area.bottom;
+                };
+
+                const getCanvasXY = (event) => {
+                    const rect = canvas.getBoundingClientRect();
+                    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+                };
+
+                const finalizeSelection = () => {
+                    const xScale = chartInstance.scales?.x;
+                    if (!xScale || !state.selecting) return;
+
+                    const minVal = Math.min(state.startVal, state.endVal);
+                    const maxVal = Math.max(state.startVal, state.endVal);
+                    const spanPx = Math.abs((state.endPx ?? 0) - (state.startPx ?? 0));
+                    state.selecting = false;
+
+                    if (spanPx < 8 || !Number.isFinite(minVal) || !Number.isFinite(maxVal) || minVal === maxVal) {
+                        setCursor('');
+                        chartInstance.draw();
+                        return;
+                    }
+
+                    xScale.options.min = minVal;
+                    xScale.options.max = maxVal;
+                    setCustomRange(minVal, maxVal);
+                    updateShiftButtons();
+                    setCursor('');
+                    chartInstance.update('none');
+                };
+
+                state.handlers = {
+                    mousedown: (event) => {
+                        const xScale = chartInstance.scales?.x;
+                        const area = chartInstance.chartArea;
+                        if (!xScale || !area) return;
+
+                        const { x, y } = getCanvasXY(event);
+                        if (!inChartArea(x, y)) {
+                            setCursor('');
+                            return;
+                        }
+
+                        state.selecting = true;
+                        state.startPx = Math.max(area.left, Math.min(area.right, x));
+                        state.endPx = state.startPx;
+                        state.startVal = xScale.getValueForPixel(state.startPx);
+                        state.endVal = state.startVal;
+
+                        if (state.originalMin === null && state.originalMax === null) {
+                            state.originalMin = xScale.min;
+                            state.originalMax = xScale.max;
+                        }
+
+                        setCursor('ew-resize');
+                        chartInstance.draw();
+                    },
+                    mousemove: (event) => {
+                        if (!state.selecting) return;
+                        const xScale = chartInstance.scales?.x;
+                        const area = chartInstance.chartArea;
+                        if (!xScale || !area) return;
+
+                        const { x } = getCanvasXY(event);
+                        state.endPx = Math.max(area.left, Math.min(area.right, x));
+                        state.endVal = xScale.getValueForPixel(state.endPx);
+                        setCursor('ew-resize');
+                        chartInstance.draw();
+                    },
+                    mouseup: () => finalizeSelection(),
+                    mouseleave: () => finalizeSelection()
+                };
+
+                canvas.addEventListener('mousedown', state.handlers.mousedown);
+                canvas.addEventListener('mousemove', state.handlers.mousemove);
+                canvas.addEventListener('mouseup', state.handlers.mouseup);
+                canvas.addEventListener('mouseleave', state.handlers.mouseleave);
             },
             beforeUpdate(chartInstance) {
                 const xOptions = chartInstance?.options?.scales?.x;
+                const state = chartInstance.$xRangeSelection;
                 if (!xOptions) return;
+
+                if (state && state.originalMin === null && state.originalMax === null && currentRange !== 'CUSTOM') {
+                    state.originalMin = xOptions.min ?? null;
+                    state.originalMax = xOptions.max ?? null;
+                }
 
                 if (currentRange === 'CUSTOM' && Number.isFinite(customRangeMin) && Number.isFinite(customRangeMax)) {
                     xOptions.min = customRangeMin;
@@ -883,15 +1149,13 @@
                 if (!evt) return;
                 const { type, x, y, native } = evt;
                 const inArea = x >= chartArea.left && x <= chartArea.right && y >= chartArea.top && y <= chartArea.bottom;
-
-                if (type === 'mousemove' && state.selecting) {
-                    state.endPx = Math.max(chartArea.left, Math.min(chartArea.right, x));
-                    state.endVal = xScale.getValueForPixel(state.endPx);
-                    chartInstance.draw();
-                    return;
-                }
-
-                if (type !== 'click' || !inArea) return;
+                const canvas = chartInstance.canvas;
+                const setCursor = (nextCursor = '') => {
+                    const cursor = nextCursor || '';
+                    if (state.cursor === cursor) return;
+                    state.cursor = cursor;
+                    if (canvas) canvas.style.cursor = cursor;
+                };
 
                 if (native?.altKey) {
                     state.selecting = false;
@@ -911,41 +1175,14 @@
                     } else {
                         chartInstance.draw();
                     }
+                    setCursor('');
                     return;
                 }
 
-                if (!state.selecting) {
-                    state.selecting = true;
-                    state.startPx = x;
-                    state.endPx = x;
-                    state.startVal = xScale.getValueForPixel(x);
-                    state.endVal = state.startVal;
-
-                    if (state.originalMin === null && state.originalMax === null) {
-                        state.originalMin = xScale.min;
-                        state.originalMax = xScale.max;
-                    }
-                    chartInstance.draw();
+                if (type === 'click') {
+                    // Keep plain clicks inert for this interaction model.
                     return;
                 }
-
-                state.endPx = x;
-                state.endVal = xScale.getValueForPixel(x);
-
-                const minVal = Math.min(state.startVal, state.endVal);
-                const maxVal = Math.max(state.startVal, state.endVal);
-                const spanPx = Math.abs(state.endPx - state.startPx);
-
-                state.selecting = false;
-                if (spanPx < 8 || !Number.isFinite(minVal) || !Number.isFinite(maxVal) || minVal === maxVal) {
-                    chartInstance.draw();
-                    return;
-                }
-
-                xScale.options.min = minVal;
-                xScale.options.max = maxVal;
-                setCustomRange(minVal, maxVal);
-                chartInstance.update('none');
             },
             beforeDatasetsDraw(chartInstance) {
                 const state = chartInstance.$xRangeSelection;
@@ -966,6 +1203,19 @@
                 ctx.setLineDash([4, 4]);
                 ctx.strokeRect(left, chartArea.top, width, chartArea.bottom - chartArea.top);
                 ctx.restore();
+            },
+            beforeDestroy(chartInstance) {
+                const state = chartInstance.$xRangeSelection;
+                if (!state) return;
+                if (chartInstance.canvas) {
+                    chartInstance.canvas.style.cursor = '';
+                    if (state.handlers) {
+                        chartInstance.canvas.removeEventListener('mousedown', state.handlers.mousedown);
+                        chartInstance.canvas.removeEventListener('mousemove', state.handlers.mousemove);
+                        chartInstance.canvas.removeEventListener('mouseup', state.handlers.mouseup);
+                        chartInstance.canvas.removeEventListener('mouseleave', state.handlers.mouseleave);
+                    }
+                }
             }
         });
 
@@ -1359,6 +1609,7 @@
                 const label = range === 'CUSTOM' ? customRangeLabel : range;
                 return `<option value="${range}" ${range === currentRange ? 'selected' : ''}>${label}</option>`;
             }).join('');
+            updateShiftButtons();
         };
 
         const syncSidebarWithChart = () => {
