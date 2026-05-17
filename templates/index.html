@@ -9,6 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
+    <script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
     <style>
         :root {
             --bg-deep: #0a0a0b;
@@ -411,6 +412,61 @@
         .loading::after { content: ''; animation: dots 1.5s infinite; }
 
         .chart-legend { display: flex; gap: 1.5rem; margin-top: 1rem; flex-wrap: wrap; }
+        .chart-meta {
+            margin-top: 0.75rem;
+            display: none;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0.5rem;
+        }
+        .chart-meta.visible { display: grid; }
+        .meta-card {
+            border: 1px solid var(--border);
+            background: rgba(17, 17, 19, 0.7);
+            padding: 0.55rem 0.65rem;
+        }
+        .meta-label {
+            color: var(--text-dim);
+            font-size: 0.58rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 0.3rem;
+        }
+        .meta-value {
+            color: var(--text-primary);
+            font-size: 0.78rem;
+            letter-spacing: 0.01em;
+            line-height: 1.25;
+        }
+        .meta-value.positive { color: var(--positive); }
+        .meta-value.negative { color: var(--negative); }
+        .chart-mode-toggle {
+            margin-left: auto;
+            display: none;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .chart-mode-toggle.visible { display: inline-flex; }
+        .chart-mode-btn {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-dim);
+            padding: 0.3rem 0.55rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.6rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .chart-mode-btn.active {
+            background: var(--accent-glow);
+            color: var(--accent);
+            border-color: var(--accent);
+        }
+        .chart-mode-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
 
         .legend-item {
             display: flex; align-items: center; gap: 0.5rem;
@@ -550,6 +606,7 @@
             .chart-shift-btn { width: 24px; height: 48px; }
             .chart-shift-left { left: -8px; }
             .chart-shift-right { right: -8px; }
+            .chart-meta { grid-template-columns: 1fr; }
             .chart-header { flex-direction: column; align-items: flex-start; }
             .chart-title-area { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
             .page-layout { flex-direction: column-reverse; }
@@ -701,6 +758,24 @@
                     <button class="time-btn interval-btn" data-interval="4h">4H</button>
                     <button class="time-btn interval-btn" data-interval="1d">1D</button>
                 </div>
+                <div class="chart-mode-toggle" id="chart-mode-toggle" aria-label="Chart mode">
+                    <button class="chart-mode-btn active" id="mode-line-btn" onclick="setPriceChartType('line')">Line</button>
+                    <button class="chart-mode-btn" id="mode-candle-btn" onclick="setPriceChartType('candles')">Candles</button>
+                </div>
+            </div>
+            <div class="chart-meta" id="relstrength-meta">
+                <div class="meta-card">
+                    <div class="meta-label">Relative Strength</div>
+                    <div class="meta-value" id="rs-meta-strength">—</div>
+                </div>
+                <div class="meta-card">
+                    <div class="meta-label">Leader</div>
+                    <div class="meta-value" id="rs-meta-leader">—</div>
+                </div>
+                <div class="meta-card">
+                    <div class="meta-label">Interpretation</div>
+                    <div class="meta-value" id="rs-meta-interpretation">—</div>
+                </div>
             </div>
             <div class="chart-wrap">
                 <button class="chart-shift-btn chart-shift-left" id="shift-left-btn" onclick="shiftCustomRange(-1)" aria-label="Shift chart left">‹</button>
@@ -745,6 +820,7 @@
         let currentInterval = '5m';
         let currentView = 'price'; // 'price', 'pctdiff', 'logret', or 'correlation'
         let rangeShiftAnimation = null;
+        let priceChartType = 'line';
 
         // Index comparison state
         let indexes = [];
@@ -813,6 +889,95 @@
             customRangeLabel = formatCustomRangeLabel(minVal, maxVal);
             renderTimeframeDropdown();
             updateShiftButtons();
+        };
+
+        const getSelectedInstruments = () => {
+            const cryptoItems = selectedSymbols.map(sym => ({
+                kind: 'crypto',
+                symbol: sym,
+                label: getSymbolName(sym),
+                shortLabel: getSymbolShort(sym),
+                series: pricesCache[sym] || []
+            }));
+            const indexItems = selectedIndexes.map(sym => ({
+                kind: 'index',
+                symbol: sym,
+                label: getIndexName(sym),
+                shortLabel: getIndexName(sym),
+                series: indexPricesCache[sym] || []
+            }));
+            return [...cryptoItems, ...indexItems];
+        };
+
+        const getCandleSupported = () => currentInterval === '5m' || currentInterval === '1h';
+
+        const setPriceChartType = (type) => {
+            if (!['line', 'candles'].includes(type)) return;
+            const instruments = getSelectedInstruments();
+            const isSingleCrypto = instruments.length === 1 && instruments[0].kind === 'crypto';
+            if (!isSingleCrypto || !getCandleSupported()) {
+                priceChartType = 'line';
+                return;
+            }
+            priceChartType = type;
+            updateChartModeControls();
+            if (currentView === 'price') updateChartView();
+        };
+
+        const updateChartModeControls = () => {
+            const modeWrap = document.getElementById('chart-mode-toggle');
+            const lineBtn = document.getElementById('mode-line-btn');
+            const candleBtn = document.getElementById('mode-candle-btn');
+            if (!modeWrap || !lineBtn || !candleBtn) return;
+
+            const instruments = getSelectedInstruments();
+            const isSingleCrypto = instruments.length === 1 && instruments[0].kind === 'crypto' && currentView === 'price';
+            modeWrap.classList.toggle('visible', isSingleCrypto);
+
+            if (!isSingleCrypto) {
+                priceChartType = 'line';
+            }
+
+            const candlesAvailable = isSingleCrypto && getCandleSupported();
+            candleBtn.disabled = !candlesAvailable;
+            if (!candlesAvailable && priceChartType === 'candles') {
+                priceChartType = 'line';
+            }
+            lineBtn.classList.toggle('active', priceChartType === 'line');
+            candleBtn.classList.toggle('active', priceChartType === 'candles');
+            if (!candlesAvailable) {
+                candleBtn.title = 'Candlestick data is currently available for 5M and 1H intervals.';
+            } else {
+                candleBtn.title = '';
+            }
+        };
+
+        const updateRelStrengthCards = ({ outperformancePct, leaderLabel, interpretation }) => {
+            const wrap = document.getElementById('relstrength-meta');
+            const rsEl = document.getElementById('rs-meta-strength');
+            const leaderEl = document.getElementById('rs-meta-leader');
+            const textEl = document.getElementById('rs-meta-interpretation');
+            if (!wrap || !rsEl || !leaderEl || !textEl) return;
+
+            if (!Number.isFinite(outperformancePct)) {
+                wrap.classList.remove('visible');
+                return;
+            }
+
+            wrap.classList.add('visible');
+            const sign = outperformancePct > 0 ? '+' : '';
+            rsEl.textContent = `${sign}${outperformancePct.toFixed(2)}%`;
+            rsEl.classList.remove('positive', 'negative');
+            if (outperformancePct > 0.5) rsEl.classList.add('positive');
+            if (outperformancePct < -0.5) rsEl.classList.add('negative');
+            leaderEl.textContent = leaderLabel;
+            textEl.textContent = interpretation;
+        };
+
+        const hideRelStrengthCards = () => {
+            const wrap = document.getElementById('relstrength-meta');
+            if (!wrap) return;
+            wrap.classList.remove('visible');
         };
 
         const getRangeBounds = () => {
@@ -1405,20 +1570,86 @@
             return pearsonCorrelation(aligned1, aligned2);
         };
 
-        const getAlignedPricePairs = (symbol1, symbol2) => {
-            const prices1 = filterPrices(pricesCache[symbol1] || [], currentDays);
-            const prices2 = filterPrices(pricesCache[symbol2] || [], currentDays);
-            const dateMap = new Map();
+        const sanitizeSeries = (rawSeries = []) => (
+            rawSeries
+                .map(p => ({
+                    timestamp: p.date,
+                    time: new Date(p.date).getTime(),
+                    price: Number(p.close),
+                    open: Number(p.open),
+                    high: Number(p.high),
+                    low: Number(p.low),
+                    close: Number(p.close),
+                    volume: Number(p.volume) || 0
+                }))
+                .filter(p => p.timestamp && Number.isFinite(p.time) && Number.isFinite(p.price) && p.price > 0)
+                .sort((a, b) => a.time - b.time)
+        );
 
-            prices1.forEach(p => dateMap.set(p.date, { date: p.date, p1: p.close }));
-            prices2.forEach(p => {
-                if (dateMap.has(p.date)) dateMap.get(p.date).p2 = p.close;
-            });
-
-            return Array.from(dateMap.values())
-                .filter(d => Number.isFinite(d.p1) && Number.isFinite(d.p2) && d.p1 > 0 && d.p2 > 0)
-                .sort((a, b) => new Date(a.date) - new Date(b.date));
+        const getAlignmentToleranceMs = () => {
+            const map = {
+                '5m': 7.5 * 60 * 1000,
+                '15m': 10 * 60 * 1000,
+                '1h': 45 * 60 * 1000,
+                '4h': 2 * 60 * 60 * 1000,
+                '1d': 12 * 60 * 60 * 1000
+            };
+            return map[currentInterval] || 0;
         };
+
+        const alignSeries = (seriesA, seriesB, toleranceMs = 0) => {
+            if (!seriesA.length || !seriesB.length) return [];
+            if (!toleranceMs) {
+                const mapB = new Map(seriesB.map(p => [p.timestamp, p]));
+                return seriesA
+                    .filter(p => mapB.has(p.timestamp))
+                    .map(p => ({
+                        timestamp: p.timestamp,
+                        time: p.time,
+                        pointA: p,
+                        pointB: mapB.get(p.timestamp),
+                        priceA: p.price,
+                        priceB: mapB.get(p.timestamp).price
+                    }));
+            }
+
+            const aligned = [];
+            let j = 0;
+            for (const pointA of seriesA) {
+                while (j < seriesB.length - 1 && seriesB[j + 1].time <= pointA.time) j++;
+                const candidates = [seriesB[j], seriesB[j + 1]].filter(Boolean);
+                const nearest = candidates
+                    .map(pointB => ({ pointB, diff: Math.abs(pointB.time - pointA.time) }))
+                    .sort((x, y) => x.diff - y.diff)[0];
+                if (!nearest || nearest.diff > toleranceMs) continue;
+                aligned.push({
+                    timestamp: pointA.timestamp,
+                    time: pointA.time,
+                    pointA,
+                    pointB: nearest.pointB,
+                    priceA: pointA.price,
+                    priceB: nearest.pointB.price
+                });
+            }
+            return aligned;
+        };
+
+        const getAlignedPricePairs = (seriesA, seriesB, options = {}) => {
+            if (typeof seriesA === 'string' && typeof seriesB === 'string') {
+                seriesA = pricesCache[seriesA] || [];
+                seriesB = pricesCache[seriesB] || [];
+            }
+            const cleanA = sanitizeSeries(filterPrices(seriesA || [], currentDays));
+            const cleanB = sanitizeSeries(filterPrices(seriesB || [], currentDays));
+            const tolerance = options.toleranceMs ?? 0;
+            return alignSeries(cleanA, cleanB, tolerance)
+                .filter(row => Number.isFinite(row.priceA) && Number.isFinite(row.priceB) && row.priceA > 0 && row.priceB > 0)
+                .sort((a, b) => a.time - b.time)
+                .map(row => ({ date: row.timestamp, p1: row.priceA, p2: row.priceB }));
+        };
+
+        const calculateRelativeStrength = (seriesA, seriesB, options = {}) =>
+            (window.CryptoAnalytics?.calculateRelativeStrength || (() => []))(seriesA, seriesB, options);
 
         const calculateOLS = (y, x) => {
             const n = Math.min(y.length, x.length);
@@ -1519,6 +1750,7 @@
         };
 
         const renderPairNoData = (message) => {
+            hideRelStrengthCards();
             document.getElementById('loading').innerHTML = `
                 <div class="no-data">
                     <div class="no-data-title">Pair data unavailable</div>
@@ -1665,10 +1897,13 @@
             const chartTitle = document.getElementById('chart-title');
             const legendEl = document.getElementById('chart-legend');
             const viewNote = document.getElementById('view-note');
+            const totalSelected = selectedSymbols.length + selectedIndexes.length;
 
             chartCanvas.style.display = 'block';
             correlationMatrix.classList.remove('visible');
             viewNote.textContent = '';
+            hideRelStrengthCards();
+            updateChartModeControls();
 
             // Index-only mode (no crypto selected)
             if (selectedIndexes.length > 0 && selectedSymbols.length === 0) {
@@ -1678,8 +1913,8 @@
                 return;
             }
 
-            // Dual-axis mode (crypto + index)
-            if (selectedIndexes.length > 0 && selectedSymbols.length >= 1) {
+            // Dual-axis mode (crypto + index) for price chart only.
+            if (selectedIndexes.length > 0 && selectedSymbols.length >= 1 && currentView === 'price') {
                 const idxNames = selectedIndexes.map(getIndexName).join(' & ');
                 chartTitle.textContent = `${getSymbolName(selectedSymbols[0])} vs ${idxNames}`;
                 createDualAxisChart();
@@ -1755,6 +1990,7 @@
                     createPriceChart();
                 }
             }
+            if (currentView !== 'relstrength') hideRelStrengthCards();
 
             requestAnimationFrame(syncSidebarWithChart);
         };
@@ -1999,6 +2235,7 @@
 
         const updateDisplay = () => {
             const viewToggle = document.getElementById('view-toggle');
+            const totalSelected = selectedSymbols.length + selectedIndexes.length;
 
             // Index-only mode: no crypto selected but indexes are active
             if (selectedSymbols.length === 0 && selectedIndexes.length > 0) {
@@ -2013,21 +2250,33 @@
 
             if (selectedSymbols.length === 0) { showNoData(); return; }
 
-            // Crypto + index comparison mode: always dual-axis price view
+            // Crypto + index comparison mode: allow relative-strength in addition to price.
             if (selectedIndexes.length > 0) {
-                viewToggle.classList.remove('visible');
+                viewToggle.classList.add('visible');
                 const cryptoName = getSymbolName(selectedSymbols[0]);
                 const idxNames = selectedIndexes.map(getIndexName).join(' & ');
                 document.getElementById('logo').innerHTML = `${cryptoName} <span>vs</span> ${idxNames}`;
                 document.title = `${cryptoName} vs ${idxNames}`;
                 document.getElementById('price-label').textContent = `${cryptoName} Price`;
+                document.querySelectorAll('.view-btn').forEach(btn => {
+                    const view = btn.dataset.view;
+                    btn.style.display = (view === 'price' || view === 'relstrength') ? '' : 'none';
+                });
+                document.querySelectorAll('.view-btn-dropdown').forEach(container => {
+                    container.style.display = 'none';
+                });
+                if (!['price', 'relstrength'].includes(currentView)) currentView = 'price';
+                document.querySelectorAll('.view-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.view === currentView);
+                });
+                updateChartModeControls();
                 updateStats(selectedSymbols[0]);
                 updateChartView();
                 return;
             }
 
             const isSingleSymbol = selectedSymbols.length === 1;
-            const isPair = selectedSymbols.length === 2;
+            const isPair = totalSelected === 2;
             
             // Show view toggle for both single and multiple symbols
             viewToggle.classList.add('visible');
@@ -2094,6 +2343,7 @@
                 document.getElementById('price-label').textContent = `${getSymbolName(selectedSymbols[0])} Price`;
             }
 
+            updateChartModeControls();
             updateStats(selectedSymbols[0]);
             updateChartView();
         };
@@ -2141,8 +2391,8 @@
         const createPriceChart = () => {
             const ctx = document.getElementById('priceChart').getContext('2d');
             if (chart) chart.destroy();
-
-            // Limit to first 2 symbols for price view
+            const instruments = getSelectedInstruments();
+            const isSingleCrypto = instruments.length === 1 && instruments[0].kind === 'crypto';
             const displaySymbols = selectedSymbols.slice(0, 2);
             const hasData = displaySymbols.some(s => pricesCache[s]?.length > 0);
             
@@ -2158,7 +2408,170 @@
                 return;
             }
 
+            if (isSingleCrypto && priceChartType === 'candles' && !getCandleSupported()) {
+                document.getElementById('loading').innerHTML = `
+                    <div class="no-data">
+                        <div class="no-data-title">Candlestick data unavailable</div>
+                        <p>Candlestick mode is currently available for 5M and 1H intervals.</p>
+                    </div>
+                `;
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('chart-legend').innerHTML = '';
+                return;
+            }
+
             document.getElementById('loading').style.display = 'none';
+
+            if (isSingleCrypto && priceChartType === 'candles') {
+                const symbol = selectedSymbols[0];
+                const color = colorPalette[0];
+                const prices = filterPrices(pricesCache[symbol] || [], currentDays)
+                    .filter(p => Number.isFinite(p.open) && Number.isFinite(p.high) && Number.isFinite(p.low) && Number.isFinite(p.close));
+                if (prices.length < 2) {
+                    document.getElementById('loading').innerHTML = `
+                        <div class="no-data">
+                            <div class="no-data-title">Not enough candlestick data</div>
+                            <p>Try another interval or fetch more history.</p>
+                        </div>
+                    `;
+                    document.getElementById('loading').style.display = 'block';
+                    document.getElementById('chart-legend').innerHTML = '';
+                    return;
+                }
+
+                const candlePoints = prices.map(p => ({
+                    x: new Date(p.date),
+                    y: p.close,
+                    o: p.open,
+                    h: p.high,
+                    l: p.low,
+                    c: p.close
+                }));
+
+                chart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        datasets: [{
+                            label: symbol.replace('USD', ''),
+                            data: candlePoints,
+                            borderColor: 'transparent',
+                            borderWidth: 0,
+                            pointRadius: 0,
+                            pointHoverRadius: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        interaction: { intersect: false, mode: 'index' },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: '#1a1a1d', titleColor: '#d4d4d8', bodyColor: '#f5f5f5',
+                                borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: false,
+                                titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                                bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                                callbacks: {
+                                    title: items => formatDate(items[0].parsed.x),
+                                    label: item => {
+                                        const r = item.raw || {};
+                                        return [
+                                            `Open: ${formatPrice(r.o)}`,
+                                            `High: ${formatPrice(r.h)}`,
+                                            `Low: ${formatPrice(r.l)}`,
+                                            `Close: ${formatPrice(r.c)}`
+                                        ];
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                type: 'time',
+                                time: { displayFormats: { hour: 'MMM d, HH:mm', day: 'MMM d' } },
+                                grid: { color: '#1a1a1d', drawBorder: false },
+                                ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 }
+                            },
+                            y: {
+                                position: 'right',
+                                grid: { color: '#1a1a1d', drawBorder: false },
+                                ticks: {
+                                    color: '#d4d4d8',
+                                    font: { family: "'JetBrains Mono', monospace", size: 10 },
+                                    padding: 14,
+                                    callback: v => formatPrice(v)
+                                },
+                                // Reserve extra axis gutter so labels stay clear of the right shift button.
+                                afterFit(scale) {
+                                    scale.width += 18;
+                                }
+                            }
+                        }
+                    },
+                    plugins: [{
+                        id: 'manualCandlesRenderer',
+                        afterDatasetsDraw(chartInstance) {
+                            const dataset = chartInstance.data?.datasets?.[0];
+                            if (!dataset?.data?.length) return;
+                            const xScale = chartInstance.scales?.x;
+                            const yScale = chartInstance.scales?.y;
+                            const chartArea = chartInstance.chartArea;
+                            if (!xScale || !yScale || !chartArea) return;
+                            const points = dataset.data;
+                            const { ctx: drawCtx } = chartInstance;
+                            const upColor = '#22c55e';
+                            const downColor = '#ef4444';
+                            const unchanged = '#71717a';
+
+                            let minGap = Infinity;
+                            for (let i = 1; i < points.length; i++) {
+                                const prevX = xScale.getPixelForValue(points[i - 1].x);
+                                const nextX = xScale.getPixelForValue(points[i].x);
+                                const gap = Math.abs(nextX - prevX);
+                                if (gap > 0 && Number.isFinite(gap)) minGap = Math.min(minGap, gap);
+                            }
+                            const candleWidth = Number.isFinite(minGap) ? Math.max(2, Math.min(12, minGap * 0.7)) : 6;
+
+                            drawCtx.save();
+                            // Keep candle bodies/wicks inside the plot area so y-axis labels stay readable.
+                            drawCtx.beginPath();
+                            drawCtx.rect(
+                                chartArea.left,
+                                chartArea.top,
+                                chartArea.right - chartArea.left,
+                                chartArea.bottom - chartArea.top
+                            );
+                            drawCtx.clip();
+                            drawCtx.lineWidth = 1;
+                            for (const p of points) {
+                                const x = xScale.getPixelForValue(p.x);
+                                const yOpen = yScale.getPixelForValue(p.o);
+                                const yHigh = yScale.getPixelForValue(p.h);
+                                const yLow = yScale.getPixelForValue(p.l);
+                                const yClose = yScale.getPixelForValue(p.c);
+                                const isUp = p.c > p.o;
+                                const isDown = p.c < p.o;
+                                const candleColor = isUp ? upColor : (isDown ? downColor : unchanged);
+                                const bodyTop = Math.min(yOpen, yClose);
+                                const bodyBottom = Math.max(yOpen, yClose);
+                                const bodyHeight = Math.max(1, bodyBottom - bodyTop);
+
+                                drawCtx.strokeStyle = candleColor;
+                                drawCtx.beginPath();
+                                drawCtx.moveTo(x, yHigh);
+                                drawCtx.lineTo(x, yLow);
+                                drawCtx.stroke();
+
+                                drawCtx.fillStyle = candleColor;
+                                drawCtx.fillRect(x - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
+                            }
+                            drawCtx.restore();
+                        }
+                    }]
+                });
+
+                document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #22c55e"></span>Bull Candle</div><div class="legend-item"><span class="legend-dot" style="background: #ef4444"></span>Bear Candle</div>`;
+                return;
+            }
 
             const datasets = displaySymbols.map((symbol, index) => {
                 const color = colorPalette[index % colorPalette.length];
@@ -2593,40 +3006,87 @@
         const createRelativeStrengthChart = () => {
             const ctx = document.getElementById('priceChart').getContext('2d');
             if (chart) chart.destroy();
-            if (selectedSymbols.length !== 2) {
-                renderPairNoData('Select exactly two symbols to view relative strength.');
+            const selected = getSelectedInstruments();
+            if (selected.length !== 2) {
+                hideRelStrengthCards();
+                renderPairNoData('Select exactly two assets to view relative strength.');
                 return;
             }
 
-            const aligned = getAlignedPricePairs(selectedSymbols[0], selectedSymbols[1]);
-            if (aligned.length < 2) {
-                renderPairNoData('Need more overlapping points to compute relative strength.');
+            const [assetA, assetB] = selected;
+            const toleranceMs = (assetA.kind === assetB.kind) ? 0 : getAlignmentToleranceMs();
+            const rsSeries = calculateRelativeStrength(assetA.series, assetB.series, {
+                toleranceMs,
+                minPoints: 3
+            });
+
+            if (rsSeries.length < 3) {
+                hideRelStrengthCards();
+                renderPairNoData('Not enough overlapping data to calculate relative strength.');
                 return;
             }
-            const baseRatio = aligned[0].p1 / aligned[0].p2;
-            const series = aligned.map(d => ({ x: new Date(d.date), y: ((d.p1 / d.p2) / baseRatio) * 100 }));
 
             document.getElementById('loading').style.display = 'none';
+            const chartSeries = rsSeries.map(d => ({ x: new Date(d.timestamp), y: d.relativeStrength, ...d }));
             chart = new Chart(ctx, {
                 type: 'line',
                 data: {
                     datasets: [
-                        { label: 'Relative Strength', data: series, borderColor: '#10b981', borderWidth: 2, pointRadius: 0, tension: 0.15 },
-                        { label: 'Base', data: series.map(d => ({ x: d.x, y: 100 })), borderColor: '#71717a', borderWidth: 1, pointRadius: 0, borderDash: [5, 5] }
+                        { label: `${assetA.shortLabel} vs ${assetB.shortLabel}`, data: chartSeries, borderColor: '#10b981', borderWidth: 2, pointRadius: 0, tension: 0.15 },
+                        { label: 'Neutral', data: chartSeries.map(d => ({ x: d.x, y: 100 })), borderColor: '#71717a', borderWidth: 1, pointRadius: 0, borderDash: [5, 5] }
                     ]
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false,
                     interaction: { intersect: false, mode: 'index' },
-                    plugins: { legend: { display: false } },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1a1a1d', titleColor: '#d4d4d8', bodyColor: '#f5f5f5',
+                            borderColor: '#222226', borderWidth: 1, padding: 12, displayColors: false,
+                            titleFont: { family: "'JetBrains Mono', monospace", size: 10, weight: 400 },
+                            bodyFont: { family: "'JetBrains Mono', monospace", size: 12, weight: 500 },
+                            callbacks: {
+                                title: items => formatDate(items[0].parsed.x),
+                                label: item => {
+                                    if (item.datasetIndex !== 0) return null;
+                                    const point = item.raw;
+                                    const outSign = point.outperformancePct >= 0 ? '+' : '';
+                                    return [
+                                        `${assetA.shortLabel} normalized: ${point.normalizedA.toFixed(2)}`,
+                                        `${assetB.shortLabel} normalized: ${point.normalizedB.toFixed(2)}`,
+                                        `Relative strength: ${point.relativeStrength.toFixed(2)}`,
+                                        `Outperformance: ${outSign}${point.outperformancePct.toFixed(2)}%`
+                                    ];
+                                }
+                            }
+                        }
+                    },
                     scales: {
                         x: { type: 'time', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, maxTicksLimit: 8 } },
                         y: { position: 'right', grid: { color: '#1a1a1d', drawBorder: false }, ticks: { color: '#d4d4d8', font: { family: "'JetBrains Mono', monospace", size: 10 }, callback: v => v.toFixed(1) } }
                     }
                 }
             });
-            const latest = series[series.length - 1]?.y ?? 100;
-            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #10b981"></span>${getSymbolShort(selectedSymbols[0])}/${getSymbolShort(selectedSymbols[1])} normalized</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.toFixed(2)}</div>`;
+
+            const latest = rsSeries[rsSeries.length - 1];
+            const out = latest.outperformancePct;
+            const absOut = Math.abs(out);
+            const leaderLabel = absOut < 0.5 ? 'Neutral' : (out >= 0 ? assetA.shortLabel : assetB.shortLabel);
+            const interpretation = absOut < 0.5
+                ? `${assetA.shortLabel} and ${assetB.shortLabel} are performing roughly in line over the selected timeframe.`
+                : (out >= 0
+                    ? `${assetA.shortLabel} is outperforming ${assetB.shortLabel} by ${absOut.toFixed(1)}% over the selected timeframe.`
+                    : `${assetB.shortLabel} is outperforming ${assetA.shortLabel} by ${absOut.toFixed(1)}% over the selected timeframe.`);
+
+            updateRelStrengthCards({
+                outperformancePct: out,
+                leaderLabel,
+                interpretation
+            });
+
+            const outSign = out >= 0 ? '+' : '';
+            document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #10b981"></span>${assetA.shortLabel}/${assetB.shortLabel}</div><div class="legend-item" style="margin-left: auto;">Latest: ${latest.relativeStrength.toFixed(2)} (${outSign}${out.toFixed(2)}%)</div>`;
         };
 
         const createCointegrationScoreChart = () => {

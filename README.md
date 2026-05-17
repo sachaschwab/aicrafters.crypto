@@ -94,6 +94,14 @@ The `hourly_prices` table stores:
 
 Uses the [Financial Modeling Prep API](https://financialmodelingprep.com/) for historical crypto data.
 
+## Tests
+
+Run focused analytics tests with Node's built-in runner:
+
+```bash
+node --test tests/*.test.js
+```
+
 ## Deployment to Render
 
 ### Prerequisites
@@ -145,4 +153,3 @@ Uses the [Financial Modeling Prep API](https://financialmodelingprep.com/) for h
 ### Manual Database Setup (if needed)
 
 If the automatic setup doesn't work, you can connect to your Render PostgreSQL instance using the connection details from your Render PostgreSQL dashboard. The build script will automatically create all necessary tables and indexes.
-
