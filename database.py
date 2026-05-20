@@ -110,6 +110,26 @@ def create_tables():
                 CREATE INDEX IF NOT EXISTS idx_hourly_prices_symbol_date 
                     ON hourly_prices(symbol, date);
 
+                -- Native 5-minute prices (crypto + indexes)
+                CREATE TABLE IF NOT EXISTS five_min_prices (
+                    id SERIAL PRIMARY KEY,
+                    symbol VARCHAR(20) NOT NULL,
+                    date TIMESTAMP NOT NULL,
+                    open DECIMAL(20, 8) NOT NULL,
+                    high DECIMAL(20, 8) NOT NULL,
+                    low DECIMAL(20, 8) NOT NULL,
+                    close DECIMAL(20, 8) NOT NULL,
+                    volume DECIMAL(30, 8),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(symbol, date)
+                );
+                CREATE INDEX IF NOT EXISTS idx_five_min_prices_symbol
+                    ON five_min_prices(symbol);
+                CREATE INDEX IF NOT EXISTS idx_five_min_prices_date
+                    ON five_min_prices(date);
+                CREATE INDEX IF NOT EXISTS idx_five_min_prices_symbol_date
+                    ON five_min_prices(symbol, date);
+
                 -- Daily EOD prices (separate from hourly)
                 CREATE TABLE IF NOT EXISTS daily_prices (
                     id SERIAL PRIMARY KEY,
@@ -261,6 +281,64 @@ def insert_daily_prices(symbol: str, prices: List[Dict[str, Any]]) -> int:
         conn.close()
 
     return inserted
+
+
+def insert_five_min_prices(symbol: str, prices: List[Dict[str, Any]]) -> int:
+    """
+    Insert 5-minute data into five_min_prices.
+    Accepts API rows with datetime string "YYYY-MM-DD HH:MM:SS".
+    """
+    if not prices:
+        return 0
+
+    conn = psycopg2.connect(**Config.get_db_params())
+    inserted = 0
+    try:
+        with conn.cursor() as cur:
+            values = []
+            for price in prices:
+                date = datetime.strptime(price["date"], "%Y-%m-%d %H:%M:%S")
+                values.append((
+                    symbol,
+                    date,
+                    price["open"],
+                    price["high"],
+                    price["low"],
+                    price["close"],
+                    price.get("volume"),
+                ))
+
+            query = """
+                INSERT INTO five_min_prices (symbol, date, open, high, low, close, volume)
+                VALUES %s
+                ON CONFLICT (symbol, date) DO UPDATE SET
+                    open = EXCLUDED.open,
+                    high = EXCLUDED.high,
+                    low = EXCLUDED.low,
+                    close = EXCLUDED.close,
+                    volume = EXCLUDED.volume
+            """
+            execute_values(cur, query, values)
+            inserted = cur.rowcount
+            conn.commit()
+    finally:
+        conn.close()
+
+    return inserted
+
+
+def get_five_min_max_date(symbol: str):
+    """Get latest five_min_prices timestamp for a symbol, or None."""
+    conn = psycopg2.connect(**Config.get_db_params())
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT MAX(date) FROM five_min_prices WHERE symbol = %s
+            """, (symbol,))
+            row = cur.fetchone()
+            return row[0] if row else None
+    finally:
+        conn.close()
 
 
 def get_daily_max_date(symbol: str):

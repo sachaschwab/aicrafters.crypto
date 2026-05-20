@@ -1,11 +1,12 @@
 """Scheduled tasks for updating crypto prices and market index prices."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from apscheduler.schedulers.background import BackgroundScheduler
 from database import (
     get_tracked_symbols, insert_prices, update_symbol_fetched,
     get_tracked_indexes, update_index_fetched,
     insert_daily_prices, get_daily_max_date,
+    insert_five_min_prices, get_five_min_max_date,
 )
 from api import FMPClient
 
@@ -58,6 +59,77 @@ def update_all_prices():
         
     except Exception as e:
         print(f"[SCHEDULER] Fatal error during price update: {str(e)}")
+        import traceback
+        traceback.print_exc()
+
+
+def _filter_five_min_deltas(prices, latest_ts):
+    """
+    Keep only candles newer than latest_ts - 15 minutes.
+    Small overlap absorbs provider corrections around the latest bar.
+    """
+    if latest_ts is None:
+        return prices
+    cutoff = latest_ts - timedelta(minutes=15)
+    filtered = []
+    for row in prices:
+        raw = row.get("date")
+        if not raw:
+            continue
+        try:
+            ts = datetime.strptime(raw, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            continue
+        if ts >= cutoff:
+            filtered.append(row)
+    return filtered
+
+
+def update_all_five_min_prices():
+    """
+    Update native 5-minute prices for all active symbols and indexes.
+    On first run for a symbol, all available rows are stored.
+    On subsequent runs, only recent deltas are upserted.
+    """
+    print(f"[SCHEDULER] Starting 5-minute price update at {datetime.now()}")
+    try:
+        client = FMPClient()
+
+        crypto_symbols = [s["symbol"] for s in get_tracked_symbols() if s["is_active"]]
+        index_symbols = [i["symbol"] for i in get_tracked_indexes()]
+        symbols = sorted(set(crypto_symbols + index_symbols))
+
+        if not symbols:
+            print("[SCHEDULER] No symbols/indexes to update for 5-minute data")
+            return
+
+        print(f"[SCHEDULER] Updating 5-minute data for {len(symbols)} symbols")
+
+        for symbol in symbols:
+            try:
+                full_rows = client.get_5min_prices(symbol, keep_only_full_hours=False)
+                if not full_rows:
+                    print(f"[SCHEDULER] ✗ {symbol}: No 5-minute rows returned")
+                    continue
+
+                latest = get_five_min_max_date(symbol)
+                delta_rows = _filter_five_min_deltas(full_rows, latest)
+                inserted = insert_five_min_prices(symbol, delta_rows)
+
+                if symbol in crypto_symbols:
+                    update_symbol_fetched(symbol)
+                if symbol in index_symbols:
+                    update_index_fetched(symbol)
+
+                mode = "FULL" if latest is None else "DELTA"
+                print(
+                    f"[SCHEDULER] ✓ {symbol}: {mode} source={len(full_rows)} "
+                    f"delta={len(delta_rows)} upserted={inserted}"
+                )
+            except Exception as e:
+                print(f"[SCHEDULER] ✗ {symbol}: 5-minute update error - {e}")
+    except Exception as e:
+        print(f"[SCHEDULER] Fatal error during 5-minute update: {e}")
         import traceback
         traceback.print_exc()
 
@@ -207,6 +279,16 @@ def start_scheduler():
 
     # Daily EOD delta refresh (separate long-range daily dataset).
     scheduler.add_job(
+        func=update_all_five_min_prices,
+        trigger="interval",
+        minutes=5,
+        id="update_five_min_prices",
+        name="Update native 5-minute prices",
+        replace_existing=True,
+        next_run_time=datetime.now()
+    )
+
+    scheduler.add_job(
         func=update_daily_eod_deltas,
         trigger="interval",
         hours=24,
@@ -217,6 +299,6 @@ def start_scheduler():
     )
 
     scheduler.start()
-    print("[SCHEDULER] Background scheduler started - hourly crypto/index and daily EOD delta jobs are active")
+    print("[SCHEDULER] Background scheduler started - hourly crypto/index, 5-minute, and daily EOD delta jobs are active")
 
     return scheduler

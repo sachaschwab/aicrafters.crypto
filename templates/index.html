@@ -778,8 +778,8 @@
                 </div>
             </div>
             <div class="chart-wrap">
-                <button class="chart-shift-btn chart-shift-left" id="shift-left-btn" onclick="shiftCustomRange(-1)" aria-label="Shift chart left">‹</button>
-                <button class="chart-shift-btn chart-shift-right" id="shift-right-btn" onclick="shiftCustomRange(1)" aria-label="Shift chart right">›</button>
+                <button class="chart-shift-btn chart-shift-left" id="shift-left-btn" aria-label="Shift chart left">‹</button>
+                <button class="chart-shift-btn chart-shift-right" id="shift-right-btn" aria-label="Shift chart right">›</button>
                 <div class="loading" id="loading">Loading data</div>
                 <canvas id="priceChart"></canvas>
                 <div class="correlation-matrix" id="correlation-matrix"></div>
@@ -850,6 +850,7 @@
         };
 
         const POINTS_PER_DAY_MAP = { '5m': 288, '15m': 96, '1h': 24, '4h': 6, '1d': 1 };
+        const MS_PER_DAY = 24 * 60 * 60 * 1000;
         const getPointsPerDay = () => POINTS_PER_DAY_MAP[currentInterval] || 24;
         const RANGE_DAY_MAP = {
             '1D': 1,
@@ -980,16 +981,11 @@
             wrap.classList.remove('visible');
         };
 
-        const getRangeBounds = () => {
-            if (!chart?.scales?.x) return { min: null, max: null };
-            const state = chart.$xRangeSelection || {};
-            if (Number.isFinite(state.originalMin) && Number.isFinite(state.originalMax)) {
-                return { min: state.originalMin, max: state.originalMax };
-            }
-
+        const getRangeBounds = (chartInstance = chart) => {
+            if (!chartInstance) return { min: null, max: null };
             let min = null;
             let max = null;
-            (chart.data?.datasets || []).forEach(ds => {
+            (chartInstance.data?.datasets || []).forEach(ds => {
                 (ds.data || []).forEach(point => {
                     const raw = point?.x ?? point;
                     const ts = raw instanceof Date ? raw.getTime() : new Date(raw).getTime();
@@ -1001,41 +997,87 @@
             return { min, max };
         };
 
+        const getRangeWindow = (bounds = getRangeBounds()) => {
+            if (!Number.isFinite(bounds.min) || !Number.isFinite(bounds.max)) {
+                return { min: null, max: null };
+            }
+
+            if (currentRange === 'CUSTOM' && Number.isFinite(customRangeMin) && Number.isFinite(customRangeMax)) {
+                return { min: customRangeMin, max: customRangeMax };
+            }
+
+            if (currentDays === -1) {
+                const now = new Date();
+                const ytdStart = new Date(now.getFullYear(), 0, 1).getTime();
+                return { min: Math.max(bounds.min, ytdStart), max: bounds.max };
+            }
+
+            if (currentDays > 0) {
+                return { min: Math.max(bounds.min, bounds.max - currentDays * MS_PER_DAY), max: bounds.max };
+            }
+
+            return { min: bounds.min, max: bounds.max };
+        };
+
+        const getVisibleRange = () => {
+            if (!chart?.scales?.x) return { min: null, max: null };
+            if (currentRange === 'CUSTOM' && Number.isFinite(customRangeMin) && Number.isFinite(customRangeMax)) {
+                return { min: customRangeMin, max: customRangeMax };
+            }
+
+            const xScale = chart.scales.x;
+            const min = Number.isFinite(xScale.min) ? xScale.min : chart.options?.scales?.x?.min;
+            const max = Number.isFinite(xScale.max) ? xScale.max : chart.options?.scales?.x?.max;
+            if (Number.isFinite(min) && Number.isFinite(max)) {
+                return { min, max };
+            }
+            return getRangeWindow();
+        };
+
         const updateShiftButtons = () => {
             const leftBtn = document.getElementById('shift-left-btn');
             const rightBtn = document.getElementById('shift-right-btn');
             if (!leftBtn || !rightBtn) return;
 
-            if (currentRange !== 'CUSTOM' || !Number.isFinite(customRangeMin) || !Number.isFinite(customRangeMax)) {
+            if (!chart?.scales?.x) {
                 leftBtn.disabled = true;
                 rightBtn.disabled = true;
                 return;
             }
 
             const bounds = getRangeBounds();
-            if (!Number.isFinite(bounds.min) || !Number.isFinite(bounds.max)) {
-                leftBtn.disabled = false;
-                rightBtn.disabled = false;
+            const visible = getVisibleRange();
+            if (!Number.isFinite(bounds.min) || !Number.isFinite(bounds.max) || !Number.isFinite(visible.min) || !Number.isFinite(visible.max)) {
+                leftBtn.disabled = true;
+                rightBtn.disabled = true;
                 return;
             }
 
-            leftBtn.disabled = customRangeMin <= bounds.min;
-            rightBtn.disabled = customRangeMax >= bounds.max;
+            const span = visible.max - visible.min;
+            const fullSpan = bounds.max - bounds.min;
+            if (!Number.isFinite(span) || span <= 0 || span >= fullSpan) {
+                leftBtn.disabled = true;
+                rightBtn.disabled = true;
+                return;
+            }
+
+            const tolerance = Math.max(1, span * 0.001);
+            leftBtn.disabled = visible.min <= bounds.min + tolerance;
+            rightBtn.disabled = visible.max >= bounds.max - tolerance;
         };
 
         const shiftCustomRange = (direction) => {
-            if (currentRange !== 'CUSTOM' || !Number.isFinite(customRangeMin) || !Number.isFinite(customRangeMax) || !chart?.scales?.x) {
-                return;
-            }
+            if (!chart?.scales?.x) return;
 
-            const span = customRangeMax - customRangeMin;
+            const visible = getVisibleRange();
+            const span = visible.max - visible.min;
             if (!Number.isFinite(span) || span <= 0) return;
 
             const xScale = chart.scales.x;
             const tickValues = (xScale.ticks || [])
                 .map(t => t?.value)
                 .filter(v => Number.isFinite(v));
-            let baseStep = span * 0.25;
+            let baseStep = span * 0.2;
             if (tickValues.length >= 2) {
                 const deltas = [];
                 for (let i = 1; i < tickValues.length; i++) {
@@ -1044,13 +1086,13 @@
                 }
                 if (deltas.length > 0) {
                     const avgTickSpacing = deltas.reduce((sum, d) => sum + d, 0) / deltas.length;
-                    baseStep = avgTickSpacing * 0.001; // Ultra-fine micro-step
+                    baseStep = Math.max(avgTickSpacing, span * 0.12);
                 }
             }
             const step = baseStep * (direction < 0 ? -1 : 1);
             const bounds = getRangeBounds();
-            const anchorMin = rangeShiftAnimation?.targetMin ?? customRangeMin;
-            const anchorMax = rangeShiftAnimation?.targetMax ?? customRangeMax;
+            const anchorMin = rangeShiftAnimation?.targetMin ?? visible.min;
+            const anchorMax = rangeShiftAnimation?.targetMax ?? visible.max;
             let nextMin = anchorMin + step;
             let nextMax = anchorMax + step;
 
@@ -1072,8 +1114,9 @@
         const animateCustomRangeTo = (targetMin, targetMax, duration = 190) => {
             if (!chart?.scales?.x || !Number.isFinite(targetMin) || !Number.isFinite(targetMax)) return;
 
-            const startMin = customRangeMin;
-            const startMax = customRangeMax;
+            const currentVisible = getVisibleRange();
+            const startMin = currentVisible.min;
+            const startMax = currentVisible.max;
             if (!Number.isFinite(startMin) || !Number.isFinite(startMax)) return;
 
             if (rangeShiftAnimation?.frameId) {
@@ -1300,9 +1343,19 @@
                     xOptions.min = customRangeMin;
                     xOptions.max = customRangeMax;
                 } else {
-                    delete xOptions.min;
-                    delete xOptions.max;
+                    const bounds = getRangeBounds(chartInstance);
+                    const visible = getRangeWindow(bounds);
+                    if (Number.isFinite(visible.min) && Number.isFinite(visible.max) && visible.min > bounds.min) {
+                        xOptions.min = visible.min;
+                        xOptions.max = visible.max;
+                    } else {
+                        delete xOptions.min;
+                        delete xOptions.max;
+                    }
                 }
+            },
+            afterUpdate() {
+                requestAnimationFrame(updateShiftButtons);
             },
             afterEvent(chartInstance, args) {
                 const state = chartInstance.$xRangeSelection;
@@ -2425,7 +2478,7 @@
             if (isSingleCrypto && priceChartType === 'candles') {
                 const symbol = selectedSymbols[0];
                 const color = colorPalette[0];
-                const prices = filterPrices(pricesCache[symbol] || [], currentDays)
+                const prices = (pricesCache[symbol] || [])
                     .filter(p => Number.isFinite(p.open) && Number.isFinite(p.high) && Number.isFinite(p.low) && Number.isFinite(p.close));
                 if (prices.length < 2) {
                     document.getElementById('loading').innerHTML = `
@@ -2570,12 +2623,13 @@
                 });
 
                 document.getElementById('chart-legend').innerHTML = `<div class="legend-item"><span class="legend-dot" style="background: #22c55e"></span>Bull Candle</div><div class="legend-item"><span class="legend-dot" style="background: #ef4444"></span>Bear Candle</div>`;
+                updateShiftButtons();
                 return;
             }
 
             const datasets = displaySymbols.map((symbol, index) => {
                 const color = colorPalette[index % colorPalette.length];
-                const prices = filterPrices(pricesCache[symbol] || [], currentDays);
+                const prices = pricesCache[symbol] || [];
                 const gradient = ctx.createLinearGradient(0, 0, 0, 400);
                 gradient.addColorStop(0, color.glow);
                 gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -2642,6 +2696,7 @@
             });
 
             updatePriceLegend(displaySymbols);
+            updateShiftButtons();
         };
 
         const createPctDiffChart = () => {
@@ -4201,6 +4256,9 @@
             updateAverageOptions();
             updateChartView();
         });
+
+        document.getElementById('shift-left-btn')?.addEventListener('click', () => shiftCustomRange(-1));
+        document.getElementById('shift-right-btn')?.addEventListener('click', () => shiftCustomRange(1));
 
         // Close dropdowns when clicking outside
         document.addEventListener('click', (e) => {

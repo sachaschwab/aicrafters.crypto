@@ -57,6 +57,57 @@ def get_db_connection():
     return psycopg2.connect(**Config.get_db_params())
 
 
+VALID_INTERVALS = ("5m", "15m", "1h", "4h", "1d")
+
+
+def _normalize_interval(raw: str) -> str:
+    interval = (raw or "1h").strip().lower()
+    return interval if interval in VALID_INTERVALS else "1h"
+
+
+def _fetch_prices_for_interval(cur, symbol: str, interval: str):
+    """Fetch series rows for requested interval from the appropriate table."""
+    if interval == "5m":
+        cur.execute("""
+            SELECT date, open, high, low, close, volume
+            FROM five_min_prices
+            WHERE symbol = %s
+            ORDER BY date ASC
+        """, (symbol,))
+    elif interval == "15m":
+        cur.execute("""
+            SELECT date, open, high, low, close, volume
+            FROM five_min_prices
+            WHERE symbol = %s
+              AND EXTRACT(MINUTE FROM date)::int % 15 = 0
+            ORDER BY date ASC
+        """, (symbol,))
+    elif interval == "1h":
+        cur.execute("""
+            SELECT date, open, high, low, close, volume
+            FROM hourly_prices
+            WHERE symbol = %s
+            ORDER BY date ASC
+        """, (symbol,))
+    elif interval == "4h":
+        cur.execute("""
+            SELECT date, open, high, low, close, volume
+            FROM hourly_prices
+            WHERE symbol = %s
+              AND EXTRACT(HOUR FROM date)::int % 4 = 0
+            ORDER BY date ASC
+        """, (symbol,))
+    else:  # 1d from hourly table
+        cur.execute("""
+            SELECT date, open, high, low, close, volume
+            FROM hourly_prices
+            WHERE symbol = %s
+              AND EXTRACT(HOUR FROM date)::int = 0
+            ORDER BY date ASC
+        """, (symbol,))
+    return cur.fetchall()
+
+
 def admin_required(f):
     """Decorator to require admin authentication."""
     @wraps(f)
@@ -104,27 +155,11 @@ def admin_logout():
 def get_prices(symbol="BTCUSD"):
     """Get price data for the chart."""
     symbol = symbol.upper()
-    interval = request.args.get("interval", "hourly").strip().lower()
-    if interval not in ("hourly", "daily"):
-        interval = "hourly"
+    interval = _normalize_interval(request.args.get("interval", "1h"))
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            if interval == "daily":
-                cur.execute("""
-                    SELECT date, open, high, low, close, volume
-                    FROM daily_prices
-                    WHERE symbol = %s
-                    ORDER BY date ASC
-                """, (symbol,))
-            else:
-                cur.execute("""
-                    SELECT date, open, high, low, close, volume
-                    FROM hourly_prices
-                    WHERE symbol = %s
-                    ORDER BY date ASC
-                """, (symbol,))
-            rows = cur.fetchall()
+            rows = _fetch_prices_for_interval(cur, symbol, interval)
             
             prices = [{
                 "date": row[0].isoformat(),
@@ -289,41 +324,12 @@ def get_index_prices(symbol):
     try:
         with conn.cursor() as cur:
             days = request.args.get("days", 0, type=int)
-            interval = request.args.get("interval", "hourly").strip().lower()
-            if interval not in ("hourly", "daily"):
-                interval = "hourly"
+            interval = _normalize_interval(request.args.get("interval", "1h"))
+            rows = _fetch_prices_for_interval(cur, symbol, interval)
 
-            if interval == "daily":
-                if days > 0:
-                    cur.execute("""
-                        SELECT date, open, high, low, close, volume
-                        FROM daily_prices
-                        WHERE symbol = %s AND date >= (CURRENT_DATE - (%s || ' days')::interval)
-                        ORDER BY date ASC
-                    """, (symbol, days))
-                else:
-                    cur.execute("""
-                        SELECT date, open, high, low, close, volume
-                        FROM daily_prices
-                        WHERE symbol = %s
-                        ORDER BY date ASC
-                    """, (symbol,))
-            else:
-                if days > 0:
-                    cur.execute("""
-                        SELECT date, open, high, low, close, volume
-                        FROM hourly_prices
-                        WHERE symbol = %s AND date >= NOW() - INTERVAL '1 day' * %s
-                        ORDER BY date ASC
-                    """, (symbol, days))
-                else:
-                    cur.execute("""
-                        SELECT date, open, high, low, close, volume
-                        FROM hourly_prices
-                        WHERE symbol = %s
-                        ORDER BY date ASC
-                    """, (symbol,))
-            rows = cur.fetchall()
+            if days > 0:
+                cutoff = datetime.now() - timedelta(days=days)
+                rows = [r for r in rows if r[0] >= cutoff]
             prices = [{
                 "date": row[0].isoformat(),
                 "open": float(row[1]),
