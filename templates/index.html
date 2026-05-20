@@ -244,16 +244,31 @@
         .chart-title-area {
             display: flex;
             align-items: center;
+            justify-content: space-between;
             gap: 1.5rem;
-            flex-wrap: wrap;
+            width: 100%;
         }
 
         .chart-title {
             font-family: 'Instrument Serif', serif; font-size: 1.25rem;
             font-weight: 400; color: var(--text-muted);
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
-        .view-toggle { display: none; gap: 0; border: 1px solid var(--border); align-items: stretch; }
+        .chart-title-side {
+            display: flex;
+            align-items: baseline;
+            justify-content: flex-end;
+            gap: 0.9rem;
+            margin-left: auto;
+            min-width: 0;
+            max-width: 48%;
+        }
+
+        .view-toggle { display: none; gap: 0; border: 1px solid var(--border); align-items: stretch; flex: 0 0 auto; }
         .view-toggle.visible { display: flex; }
 
         .view-btn {
@@ -608,7 +623,9 @@
             .chart-shift-right { right: -8px; }
             .chart-meta { grid-template-columns: 1fr; }
             .chart-header { flex-direction: column; align-items: flex-start; }
-            .chart-title-area { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+            .chart-title-area { flex-direction: column-reverse; align-items: flex-start; gap: 0.75rem; }
+            .chart-title-side { width: 100%; max-width: none; justify-content: flex-end; margin-left: 0; flex-wrap: wrap; }
+            .chart-title { text-align: right; white-space: normal; }
             .page-layout { flex-direction: column-reverse; }
             .page-layout { height: auto; }
             .sidebar-right { width: 100%; position: static; }
@@ -685,7 +702,6 @@
         <div class="chart-container">
             <div class="chart-header">
                 <div class="chart-title-area">
-                    <h2 class="chart-title" id="chart-title">Price History</h2>
                     <div class="view-toggle" id="view-toggle">
                         <button class="view-btn active" data-view="price" onclick="setView('price')">Price</button>
                         <div class="view-btn-dropdown">
@@ -745,18 +761,21 @@
                         <button class="view-btn" data-view="cointegration" onclick="setView('cointegration')">Cointegration</button>
                         <button class="view-btn" data-view="volratio" onclick="setView('volratio')">Vol Ratio</button>
                     </div>
-                    <span class="view-note" id="view-note"></span>
+                    <div class="chart-title-side">
+                        <h2 class="chart-title" id="chart-title">Price History</h2>
+                        <span class="view-note" id="view-note"></span>
+                    </div>
                 </div>
                 <div class="time-filters" id="time-filters">
                     <button class="time-btn interval-btn active" data-interval="5m">5M</button>
                     <button class="time-btn interval-btn" data-interval="15m">15M</button>
+                    <button class="time-btn interval-btn" data-interval="30m">30M</button>
                     <button class="time-btn interval-btn" data-interval="1h">1H</button>
+                    <button class="time-btn interval-btn" data-interval="1d">1D</button>
                     <div class="timeframe-control">
                         <span class="timeframe-label">Timeframe</span>
                         <select class="timeframe-select" id="timeframe-select"></select>
                     </div>
-                    <button class="time-btn interval-btn" data-interval="4h">4H</button>
-                    <button class="time-btn interval-btn" data-interval="1d">1D</button>
                 </div>
                 <div class="chart-mode-toggle" id="chart-mode-toggle" aria-label="Chart mode">
                     <button class="chart-mode-btn active" id="mode-line-btn" onclick="setPriceChartType('line')">Line</button>
@@ -849,7 +868,7 @@
             'TRXUSD': 'TRON', 'WBTUSD': 'WhiteBIT Coin', 'HYPEUSD': 'Hyperliquid',
         };
 
-        const POINTS_PER_DAY_MAP = { '5m': 288, '15m': 96, '1h': 24, '4h': 6, '1d': 1 };
+        const POINTS_PER_DAY_MAP = { '5m': 288, '15m': 96, '30m': 48, '1h': 24, '4h': 6, '1d': 1 };
         const MS_PER_DAY = 24 * 60 * 60 * 1000;
         const getPointsPerDay = () => POINTS_PER_DAY_MAP[currentInterval] || 24;
         const RANGE_DAY_MAP = {
@@ -910,7 +929,7 @@
             return [...cryptoItems, ...indexItems];
         };
 
-        const getCandleSupported = () => currentInterval === '5m' || currentInterval === '1h';
+        const getCandleSupported = () => ['5m', '15m', '30m', '1h'].includes(currentInterval);
 
         const setPriceChartType = (type) => {
             if (!['line', 'candles'].includes(type)) return;
@@ -947,7 +966,7 @@
             lineBtn.classList.toggle('active', priceChartType === 'line');
             candleBtn.classList.toggle('active', priceChartType === 'candles');
             if (!candlesAvailable) {
-                candleBtn.title = 'Candlestick data is currently available for 5M and 1H intervals.';
+                candleBtn.title = 'Candlestick data is currently available for 5M, 15M, 30M, and 1H intervals.';
             } else {
                 candleBtn.title = '';
             }
@@ -1643,6 +1662,7 @@
             const map = {
                 '5m': 7.5 * 60 * 1000,
                 '15m': 10 * 60 * 1000,
+                '30m': 20 * 60 * 1000,
                 '1h': 45 * 60 * 1000,
                 '4h': 2 * 60 * 60 * 1000,
                 '1d': 12 * 60 * 60 * 1000
@@ -2465,7 +2485,7 @@
                 document.getElementById('loading').innerHTML = `
                     <div class="no-data">
                         <div class="no-data-title">Candlestick data unavailable</div>
-                        <p>Candlestick mode is currently available for 5M and 1H intervals.</p>
+                        <p>Candlestick mode is currently available for 5M, 15M, 30M, and 1H intervals.</p>
                     </div>
                 `;
                 document.getElementById('loading').style.display = 'block';

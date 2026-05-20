@@ -57,7 +57,7 @@ def get_db_connection():
     return psycopg2.connect(**Config.get_db_params())
 
 
-VALID_INTERVALS = ("5m", "15m", "1h", "4h", "1d")
+VALID_INTERVALS = ("5m", "15m", "30m", "1h", "4h", "1d")
 
 
 def _normalize_interval(raw: str) -> str:
@@ -65,23 +65,64 @@ def _normalize_interval(raw: str) -> str:
     return interval if interval in VALID_INTERVALS else "1h"
 
 
+def _aggregate_rows(rows, minutes: int):
+    """Aggregate ordered OHLCV rows into fixed minute buckets."""
+    if not rows:
+        return []
+
+    bucket_seconds = minutes * 60
+    buckets = {}
+
+    for date, open_, high, low, close, volume in rows:
+        bucket_start = datetime.fromtimestamp(
+            int(date.timestamp()) // bucket_seconds * bucket_seconds
+        )
+        bucket = buckets.get(bucket_start)
+        if bucket is None:
+            buckets[bucket_start] = {
+                "date": bucket_start,
+                "open": open_,
+                "high": high,
+                "low": low,
+                "close": close,
+                "volume": volume or 0,
+                "last_date": date,
+            }
+            continue
+
+        bucket["high"] = max(bucket["high"], high)
+        bucket["low"] = min(bucket["low"], low)
+        bucket["volume"] += volume or 0
+        if date >= bucket["last_date"]:
+            bucket["close"] = close
+            bucket["last_date"] = date
+
+    return [
+        (
+            bucket["date"],
+            bucket["open"],
+            bucket["high"],
+            bucket["low"],
+            bucket["close"],
+            bucket["volume"],
+        )
+        for _, bucket in sorted(buckets.items())
+    ]
+
+
 def _fetch_prices_for_interval(cur, symbol: str, interval: str):
     """Fetch series rows for requested interval from the appropriate table."""
-    if interval == "5m":
+    if interval in ("5m", "15m", "30m"):
         cur.execute("""
             SELECT date, open, high, low, close, volume
             FROM five_min_prices
             WHERE symbol = %s
             ORDER BY date ASC
         """, (symbol,))
-    elif interval == "15m":
-        cur.execute("""
-            SELECT date, open, high, low, close, volume
-            FROM five_min_prices
-            WHERE symbol = %s
-              AND EXTRACT(MINUTE FROM date)::int % 15 = 0
-            ORDER BY date ASC
-        """, (symbol,))
+        rows = cur.fetchall()
+        if interval == "5m":
+            return rows
+        return _aggregate_rows(rows, 15 if interval == "15m" else 30)
     elif interval == "1h":
         cur.execute("""
             SELECT date, open, high, low, close, volume
